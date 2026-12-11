@@ -1,0 +1,11 @@
+{
+  "_licence": "pop (drop_002), scratch (glitch_003), stamp (drop_003), click (select_002): Kenney Interface Sounds, CC0 1.0. sparkle (pluck-11), chime, pluck: original ULiT synth assets. whoosh: generated with FFmpeg (filtered pink noise) for this plugin.",
+  "pop": {"file": "pop.ogg", "duration": 0.25},
+  "whoosh": {"file": "whoosh.wav", "duration": 0.9},
+  "scratch": {"file": "scratch.ogg", "duration": 0.4},
+  "stamp": {"file": "stamp.ogg", "duration": 0.4},
+  "click": {"file": "click.ogg", "duration": 0.15},
+  "sparkle": {"file": "sparkle.wav", "duration": 0.7},
+  "chime": {"file": "chime.wav", "duration": 2.6},
+  "pluck": {"file": "pluck.wav", "duration": 0.7}
+}

@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/ulit-node\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context.mjs\"", "timeout": 20}]}
+    ],
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/ulit-node\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/prompt.mjs\"", "timeout": 20}]}
+    ],
+    "PreToolUse": [
+      {"matcher": "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit",
+       "hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/ulit-node\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/guard.mjs\"", "timeout": 20}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/ulit-node\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/stop.mjs\"", "timeout": 20}]}
+    ]
+  }
+}

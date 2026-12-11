@@ -1,0 +1,15 @@
+{
+  "name": "ulit",
+  "description": "ULiT plugins for producing product tutorial videos with HyperFrames.",
+  "owner": {
+    "name": "ULiT"
+  },
+  "plugins": [
+    {
+      "name": "ulit-tutorial",
+      "source": "./",
+      "description": "Recorded demo → cleaned demo → story → finished ULiT tutorial video (HyperFrames).",
+      "version": "0.8.1"
+    }
+  ]
+}

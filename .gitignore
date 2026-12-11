@@ -1,0 +1,16 @@
+# Per-video work, renders and caches (never commit customer recordings)
+ulit-job/
+work/
+out/
+renders/
+*.mp4
+*.mov
+*.webm
+*.wav.tmp
+# Developer installs (the plugin uses HyperFrames Desktop's tools)
+node_modules/
+.runtime/
+.tools/
+__pycache__/
+.DS_Store
+Thumbs.db

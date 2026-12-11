@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Runs a plugin script with Node.js, wherever Node is: on PATH, or the copy bundled in HyperFrames Desktop.
+# Claude Code's native installer does not install Node, so a machine with only HyperFrames Desktop + Claude Code
+# relies on the bundled copy. Override with ULIT_NODE=/path/to/node.
+find_node() {
+  if [ -n "$ULIT_NODE" ] && [ -x "$ULIT_NODE" ]; then echo "$ULIT_NODE"; return; fi
+  if command -v node >/dev/null 2>&1; then command -v node; return; fi
+  local arch; case "$(uname -m)" in arm64|aarch64) arch=arm64;; *) arch=x64;; esac
+  local candidates=()
+  if [ -n "$LOCALAPPDATA" ]; then
+    local la="${LOCALAPPDATA//\\//}"
+    candidates+=("$la/Programs/HyperFrames/resources/app.asar.unpacked/vendor/node/win32-x64/node.exe")
+  fi
+  if [ -n "$PROGRAMFILES" ]; then candidates+=("${PROGRAMFILES//\\//}/HyperFrames/resources/app.asar.unpacked/vendor/node/win32-x64/node.exe"); fi
+  candidates+=("/Applications/HyperFrames.app/Contents/Resources/app.asar.unpacked/vendor/node/darwin-$arch/node"
+               "$HOME/Applications/HyperFrames.app/Contents/Resources/app.asar.unpacked/vendor/node/darwin-$arch/node"
+               "/opt/HyperFrames/resources/app.asar.unpacked/vendor/node/linux-$arch/node"
+               "$HOME/.local/share/HyperFrames/resources/app.asar.unpacked/vendor/node/linux-$arch/node")
+  for c in "${candidates[@]}"; do [ -f "$c" ] && { echo "$c"; return; }; done
+}
+NODE="$(find_node)"
+if [ -z "$NODE" ]; then
+  echo "Node.js was not found. Install HyperFrames Desktop (https://hyperframes.studio/download), which includes it," >&2
+  echo "or install Node.js 20+ from https://nodejs.org, then try again." >&2
+  exit 127
+fi
+exec "$NODE" "$@"

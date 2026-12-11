@@ -1,0 +1,785 @@
+{
+ "title": "Sales terms in négoptim",
+ "scenario": "Every year suppliers send retailers their sales terms; finding what changed in 40-page PDFs before the legal deadline is slow and risky. négoptim turns it into one shared process: the buyer requests, the supplier declares what changed and uploads the files, the buyer answers point by point. We follow one supplier, Demo Supplier, through it.",
+ "concept": "We introduce the sales terms process to someone new to négoptim: first what the CGV are and why finding changes is hard, then the three-step shared process, then one real supplier, Demo Supplier, through those steps.",
+ "audience": "Retail buyers and category managers who receive suppliers' sales terms every year.",
+ "voice": "Daniel",
+ "story": {
+  "handoff": "follow",
+  "elements": [
+   {
+    "id": "supplier",
+    "type": "card",
+    "icon": "user",
+    "title": "Supplier",
+    "meta": "Sells its products",
+    "width": 460,
+    "height": 150,
+    "x": 420,
+    "y": 470
+   },
+   {
+    "id": "retailer",
+    "type": "card",
+    "icon": "user",
+    "title": "Retailer",
+    "meta": "The buyer negotiates",
+    "width": 460,
+    "height": 150,
+    "x": 1500,
+    "y": 470
+   },
+   {
+    "id": "road",
+    "type": "line",
+    "width": 560,
+    "height": 8,
+    "x": 960,
+    "y": 470,
+    "origin": "left"
+   },
+   {
+    "id": "terms",
+    "type": "chip",
+    "icon": "doc",
+    "text": "Sales terms 2027 (CGV)",
+    "x": 420,
+    "y": 640
+   },
+   {
+    "id": "what",
+    "type": "text",
+    "text": "Prices · payment · delivery · conditions",
+    "x": 960,
+    "y": 760
+   },
+   {
+    "id": "pdf1",
+    "type": "chip",
+    "icon": "file",
+    "text": "CGV_2027.pdf · 40 pages",
+    "rotate": -5,
+    "x": 1380,
+    "y": 690
+   },
+   {
+    "id": "pdf2",
+    "type": "chip",
+    "icon": "file",
+    "text": "Terms_final_v2.pdf",
+    "rotate": 6,
+    "x": 1560,
+    "y": 760
+   },
+   {
+    "id": "pdf3",
+    "type": "chip",
+    "icon": "file",
+    "text": "Price list + CGV.zip",
+    "rotate": -3,
+    "x": 1420,
+    "y": 830
+   },
+   {
+    "id": "pdf4",
+    "type": "chip",
+    "icon": "file",
+    "text": "Conditions générales.pdf",
+    "rotate": 4,
+    "x": 1600,
+    "y": 900
+   },
+   {
+    "id": "question",
+    "type": "chip",
+    "tone": "problem",
+    "icon": "search",
+    "text": "What changed since last year?",
+    "x": 1500,
+    "y": 300
+   },
+   {
+    "id": "suppliers",
+    "type": "counter",
+    "layer": "screen",
+    "label": "Suppliers",
+    "value": 1,
+    "x": 330,
+    "y": 130
+   },
+   {
+    "id": "deadline",
+    "type": "chip",
+    "layer": "screen",
+    "tone": "problem",
+    "icon": "clock",
+    "text": "Legal deadline: 1 December",
+    "x": 1520,
+    "y": 130
+   },
+   {
+    "id": "head",
+    "type": "headline",
+    "layer": "screen",
+    "text": "One shared process for sales terms",
+    "accent": "One shared process",
+    "size": 76,
+    "x": 960,
+    "y": 170
+   },
+   {
+    "id": "s1",
+    "type": "card",
+    "layer": "screen",
+    "icon": "user",
+    "title": "1 · The buyer requests",
+    "meta": "For one supplier and one year",
+    "width": 520,
+    "height": 170,
+    "x": 380,
+    "y": 560
+   },
+   {
+    "id": "s2",
+    "type": "card",
+    "layer": "screen",
+    "icon": "doc",
+    "title": "2 · The supplier declares",
+    "meta": "What changed, and the files",
+    "width": 520,
+    "height": 170,
+    "x": 960,
+    "y": 560
+   },
+   {
+    "id": "s3",
+    "type": "card",
+    "layer": "screen",
+    "icon": "check",
+    "title": "3 · The buyer responds",
+    "meta": "Accepts or answers point by point",
+    "width": 520,
+    "height": 170,
+    "x": 1540,
+    "y": 560
+   },
+   {
+    "id": "follow",
+    "type": "card",
+    "layer": "screen",
+    "icon": "doc",
+    "title": "Demo Supplier · Sales terms 2027",
+    "meta": "Let's follow one supplier",
+    "width": 1120,
+    "height": 630,
+    "x": 960,
+    "y": 620,
+    "rows": [
+     {
+      "t": "1",
+      "text": "The buyer requests"
+     },
+     {
+      "t": "2",
+      "text": "The supplier declares what changed"
+     },
+     {
+      "t": "3",
+      "text": "The buyer responds"
+     }
+    ]
+   }
+  ],
+  "beats": [
+   {
+    "id": "context",
+    "role": "context",
+    "voice": {
+     "text": "Every year, each supplier sends its retailers its sales terms: prices, payment, delivery. In France, they're called the CGV."
+    },
+    "min": 7.5,
+    "actions": [
+     {
+      "at": 0.1,
+      "do": "enter",
+      "target": "supplier",
+      "from": "left",
+      "sfx": "pop"
+     },
+     {
+      "at": 0.4,
+      "do": "enter",
+      "target": "retailer",
+      "from": "right",
+      "sfx": "pop"
+     },
+     {
+      "at": 0.9,
+      "do": "enter",
+      "target": "road",
+      "from": "grow",
+      "dur": 0.8
+     },
+     {
+      "at": 1.3,
+      "do": "enter",
+      "target": "terms",
+      "from": "pop",
+      "sfx": "click"
+     },
+     {
+      "at": 1.8,
+      "do": "move",
+      "target": "terms",
+      "x": 1500,
+      "y": 640,
+      "dur": 1.6,
+      "ease": "power2.inOut",
+      "sfx": "whoosh",
+      "volume": 0.12
+     },
+     {
+      "at": 3,
+      "do": "enter",
+      "target": "what",
+      "from": "rise"
+     },
+     {
+      "at": 5.4,
+      "do": "pulse",
+      "target": "terms"
+     }
+    ]
+   },
+   {
+    "id": "problem",
+    "role": "problem",
+    "voice": {
+     "text": "They're the starting point of every negotiation. But they arrive as long PDFs, in every format. So what changed since last year? Someone has to find out."
+    },
+    "min": 8.5,
+    "actions": [
+     {
+      "at": 0,
+      "do": "exit",
+      "target": "what",
+      "to": "fade"
+     },
+     {
+      "at": 1.6,
+      "do": "enter",
+      "target": "pdf1",
+      "from": "down",
+      "sfx": "pop"
+     },
+     {
+      "at": 1.9,
+      "do": "enter",
+      "target": "pdf2",
+      "from": "down",
+      "sfx": "pop"
+     },
+     {
+      "at": 2.2,
+      "do": "enter",
+      "target": "pdf3",
+      "from": "down",
+      "sfx": "pop"
+     },
+     {
+      "at": 2.5,
+      "do": "enter",
+      "target": "pdf4",
+      "from": "down",
+      "sfx": "pop"
+     },
+     {
+      "at": 4.6,
+      "do": "enter",
+      "target": "question",
+      "from": "pop",
+      "sfx": "click"
+     },
+     {
+      "at": 5.2,
+      "do": "shake",
+      "target": "question"
+     }
+    ]
+   },
+   {
+    "id": "stakes",
+    "role": "stakes",
+    "voice": {
+     "text": "Multiply that by hundreds of suppliers, with a legal deadline on the first of December. A missed change weighs on the whole negotiation."
+    },
+    "min": 8,
+    "pad": 0.6,
+    "actions": [
+     {
+      "at": 0,
+      "do": "enter",
+      "target": "suppliers",
+      "from": "pop"
+     },
+     {
+      "at": 0.2,
+      "do": "count",
+      "target": "suppliers",
+      "to": 250,
+      "dur": 2.4,
+      "ease": "power2.in"
+     },
+     {
+      "at": 0.3,
+      "do": "camera",
+      "x": 960,
+      "y": 560,
+      "scale": 0.9,
+      "dur": 2
+     },
+     {
+      "at": 2.6,
+      "do": "enter",
+      "target": "deadline",
+      "from": "pop",
+      "sfx": "stamp"
+     },
+     {
+      "at": 3,
+      "do": "shake",
+      "target": "deadline"
+     },
+     {
+      "at": 5.4,
+      "do": "dim",
+      "target": "terms"
+     },
+     {
+      "at": 5.4,
+      "do": "glow",
+      "target": "question",
+      "amount": 20
+     }
+    ]
+   },
+   {
+    "id": "solution",
+    "role": "solution",
+    "voice": {
+     "text": "Negoptim turns this into one shared process. The buyer requests the terms. The supplier declares what changed and adds the files. The buyer answers, point by point."
+    },
+    "min": 10,
+    "actions": [
+     {
+      "at": 0,
+      "do": "exit",
+      "target": "suppliers",
+      "to": "fade",
+      "dur": 0.3
+     },
+     {
+      "at": 0,
+      "do": "exit",
+      "target": "deadline",
+      "to": "fade",
+      "dur": 0.3
+     },
+     {
+      "at": 0.1,
+      "do": "fade",
+      "target": "world",
+      "opacity": 0,
+      "dur": 0.6
+     },
+     {
+      "at": 0.4,
+      "do": "enter",
+      "target": "head",
+      "from": "words"
+     },
+     {
+      "at": 2.5,
+      "do": "enter",
+      "target": "s1",
+      "from": "rise",
+      "sfx": "pluck"
+     },
+     {
+      "at": 4.4,
+      "do": "enter",
+      "target": "s2",
+      "from": "rise",
+      "sfx": "pluck"
+     },
+     {
+      "at": 7.2,
+      "do": "enter",
+      "target": "s3",
+      "from": "rise",
+      "sfx": "pluck"
+     }
+    ]
+   },
+   {
+    "id": "bridge",
+    "role": "bridge",
+    "voice": {
+     "text": "Let's follow one supplier, Demo Supplier, through these three steps."
+    },
+    "min": 4.6,
+    "pad": 0.3,
+    "actions": [
+     {
+      "at": 0,
+      "do": "exit",
+      "target": "s1",
+      "to": "fade",
+      "dur": 0.4
+     },
+     {
+      "at": 0,
+      "do": "exit",
+      "target": "s2",
+      "to": "fade",
+      "dur": 0.4
+     },
+     {
+      "at": 0,
+      "do": "exit",
+      "target": "s3",
+      "to": "fade",
+      "dur": 0.4
+     },
+     {
+      "at": 0,
+      "do": "text",
+      "target": "head",
+      "text": "Let's follow one supplier.",
+      "accent": "one supplier"
+     },
+     {
+      "at": 0.4,
+      "do": "enter",
+      "target": "follow",
+      "from": "rise",
+      "dur": 0.7
+     },
+     {
+      "at": 3.9,
+      "do": "exit",
+      "target": "head",
+      "to": "up",
+      "dur": 0.4
+     }
+    ]
+   }
+  ]
+ },
+ "chapters": [
+  {
+   "source": "25:05",
+   "title": "The buyer requests"
+  },
+  {
+   "source": "30:57",
+   "title": "The supplier declares"
+  },
+  {
+   "source": "37:50",
+   "title": "The buyer responds"
+  }
+ ],
+ "steps": [
+  {
+   "label": "Send the sales terms request",
+   "why": "From the supplier's record",
+   "voice": {
+    "text": "Every year, the buyer opens the supplier's record and sends a sales terms request."
+   },
+   "source": "25:46.1"
+  },
+  {
+   "label": "Choose the year",
+   "why": "The closing date comes from the settings",
+   "voice": {
+    "text": "Pick the year. The closing date comes from the settings."
+   },
+   "source": "27:01.6"
+  },
+  {
+   "label": "The request is on record",
+   "why": "Status: requested",
+   "voice": {
+    "text": "The request now waits on this tab."
+   },
+   "source": "27:25.5"
+  },
+  {
+   "label": "Start the declaration",
+   "why": "Instructions guide the supplier",
+   "voice": {
+    "text": "On the portal, the supplier gets clear instructions."
+   },
+   "source": "31:14.7"
+  },
+  {
+   "label": "Name the sales terms",
+   "why": "As on the supplier's own document",
+   "voice": {
+    "text": "The supplier names its terms, as on its own document."
+   },
+   "source": "32:45.3"
+  },
+  {
+   "label": "Have the terms changed? Yes",
+   "why": "Declared up front",
+   "voice": {
+    "text": "First question: have your terms changed since last year?"
+   },
+   "source": "33:07.6"
+  },
+  {
+   "label": "Describe what changed",
+   "why": "Here: the payment terms",
+   "voice": {
+    "text": "If so, the supplier writes what changed. Here, the payment terms."
+   },
+   "source": "33:16.7"
+  },
+  {
+   "label": "Has the price list changed?",
+   "why": "Same question for prices",
+   "voice": {
+    "text": "Then the price list. Has it changed too?"
+   },
+   "source": "34:10.7"
+  },
+  {
+   "label": "Explain the price increase",
+   "why": "Raw materials",
+   "voice": {
+    "text": "Same for prices: why they change, and by how much."
+   },
+   "source": "34:27.5"
+  },
+  {
+   "label": "Give the increase: 5 %",
+   "voice": {
+    "text": "Plus five percent, because of raw materials."
+   },
+   "source": "34:43.5"
+  },
+  {
+   "label": "Check the summary",
+   "why": "The buyer sees the same summary",
+   "voice": {
+    "text": "A summary shows the answers. The buyer will see exactly the same one."
+   },
+   "source": "35:04.7"
+  },
+  {
+   "label": "Requested documents, one line each",
+   "why": "Status, views and downloads",
+   "voice": {
+    "text": "Then the documents. Each requested file has its own line and status."
+   },
+   "source": "35:53.4"
+  },
+  {
+   "label": "Upload the price list",
+   "voice": {
+    "text": "Drop the price list, then the sales terms."
+   },
+   "source": "36:19.7"
+  },
+  {
+   "label": "Upload the sales terms",
+   "voice": {
+    "text": "Each file lands on its line."
+   },
+   "source": "36:29.9"
+  },
+  {
+   "label": "Submit the declaration",
+   "why": "It can no longer be edited",
+   "voice": {
+    "text": "Submit. The declaration is locked, and the buyer's contact is notified."
+   },
+   "source": "37:06.5"
+  },
+  {
+   "label": "The buyer is notified",
+   "why": "Notification and email",
+   "voice": {
+    "text": "Back to the buyer, who gets a notification and an email."
+   },
+   "source": "37:57.6"
+  },
+  {
+   "label": "The contract to send back",
+   "why": "Chosen by market and language",
+   "voice": {
+    "text": "The right contract template is ready to go back, by market and language."
+   },
+   "source": "40:36.0"
+  },
+  {
+   "label": "Receive with reservations",
+   "why": "Acknowledge, but disagree",
+   "voice": {
+    "text": "The buyer can accept, or receive the terms with reservations."
+   },
+   "source": "41:02.0"
+  },
+  {
+   "label": "Say what you disagree with",
+   "why": "Price increase, payment terms",
+   "voice": {
+    "text": "Here, the price increase and the new payment terms."
+   },
+   "source": "41:34.4"
+  },
+  {
+   "label": "Counter clause by clause",
+   "why": "Two pallets minimum? One.",
+   "voice": {
+    "text": "And answer clause by clause. Two pallets minimum? One is enough."
+   },
+   "source": "42:19.1"
+  },
+  {
+   "label": "Send the response",
+   "why": "Your contract is attached automatically",
+   "voice": {
+    "text": "Send. The buyer's own contract goes with the answer, automatically."
+   },
+   "source": "42:36.5"
+  },
+  {
+   "label": "Every open point, on both sides",
+   "why": "Red flags mark the disagreements",
+   "voice": {
+    "text": "Both sides now see every point that is still open."
+   },
+   "source": "42:48.3"
+  }
+ ],
+ "outro": {
+  "elements": [
+   {
+    "id": "card",
+    "type": "card",
+    "icon": "doc",
+    "title": "Demo Supplier · Sales terms 2027",
+    "meta": "Kept for next year's negotiation",
+    "width": 1000,
+    "height": 470,
+    "x": 960,
+    "y": 470,
+    "rows": [
+     {
+      "t": "Terms",
+      "text": "Payment terms changed"
+     },
+     {
+      "t": "Prices",
+      "text": "+5 %: raw materials"
+     },
+     {
+      "t": "Reply",
+      "text": "Received with reservations",
+      "highlight": true
+     },
+     {
+      "t": "Clause",
+      "text": "Minimum order: one pallet"
+     }
+    ]
+   },
+   {
+    "id": "logo",
+    "type": "logo",
+    "width": 420,
+    "height": 84,
+    "x": 960,
+    "y": 300
+   },
+   {
+    "id": "line",
+    "type": "headline",
+    "text": "Every change, in plain sight.",
+    "accent": "in plain sight",
+    "x": 960,
+    "y": 520
+   },
+   {
+    "id": "rule",
+    "type": "rule",
+    "width": 520,
+    "x": 960,
+    "y": 700
+   }
+  ],
+  "beats": [
+   {
+    "id": "recap",
+    "voice": {
+     "text": "No more hunting through long PDFs. Every change is declared, answered, and kept for next year."
+    },
+    "min": 6.4,
+    "actions": [
+     {
+      "at": 0.1,
+      "do": "enter",
+      "target": "card",
+      "from": "rise",
+      "sfx": "pluck"
+     },
+     {
+      "at": 3.2,
+      "do": "glow",
+      "target": "card",
+      "amount": 20
+     }
+    ]
+   },
+   {
+    "id": "end",
+    "voice": {
+     "text": "Negoptim. Every change, in plain sight."
+    },
+    "min": 3.8,
+    "actions": [
+     {
+      "at": 0,
+      "do": "exit",
+      "target": "card",
+      "to": "fade"
+     },
+     {
+      "at": 0.3,
+      "do": "enter",
+      "target": "logo",
+      "from": "fade",
+      "dur": 0.6,
+      "sfx": "chime"
+     },
+     {
+      "at": 0.5,
+      "do": "enter",
+      "target": "line",
+      "from": "words"
+     },
+     {
+      "at": 1,
+      "do": "enter",
+      "target": "rule",
+      "from": "grow",
+      "dur": 0.7
+     }
+    ]
+   }
+  ]
+ }
+}

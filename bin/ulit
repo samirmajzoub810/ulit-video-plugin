@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The ULiT video workflow command:  bash "<plugin>/bin/ulit" <command> [options]
+#   setup      check this computer (Node, FFmpeg, HyperFrames CLI, optional ElevenLabs)
+#   selftest   run the plugin's self-test
+#   anything else: the workflow (start, analyze, clean, approve, plan, produce, status, help ...)
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+case "$1" in
+  setup) shift; exec bash "$ROOT/bin/ulit-node" "$ROOT/scripts/setup.mjs" "$@";;
+  selftest) shift; exec bash "$ROOT/bin/ulit-node" "$ROOT/scripts/selftest.mjs" "$@";;
+  *) exec bash "$ROOT/bin/ulit-node" "$ROOT/scripts/ulit.mjs" "$@";;
+esac

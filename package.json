@@ -1,0 +1,12 @@
+{
+  "name": "ulit-video-plugin",
+  "version": "0.8.1",
+  "private": true,
+  "description": "Claude Code / Codex plugin: turn any recorded product demo into a branded ULiT tutorial video with HyperFrames.",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node scripts/selftest.mjs",
+    "doctor": "node scripts/setup.mjs"
+  }
+}

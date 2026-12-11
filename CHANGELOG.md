@@ -1,0 +1,44 @@
+# Changelog
+
+## 0.8.1 — public release
+- Sound effects are now only CC0 (Kenney), original ULiT synth sounds and a generated whoosh, so they can be redistributed.
+- Node is found automatically (also HyperFrames Desktop's own copy); the multilingual speech model installs on first use;
+  `/ulit-tutorial:setup`; README for first-time testers.
+
+## 0.8.0 — guided workflow with hooks
+- Stages: cleanup review → story choice (user or Claude writes) → plan draft → plan review → plan approved → produce.
+- `storytelling/production-plan.md`: the complete production plan (concept, opening beat by beat with narration,
+  on-screen text and animations, demo chapters with explanations and emphasis, full script, style, durations, feedback
+  log); versions kept in `storytelling/versions/`; `storytelling/my-story.md` template when the user writes it.
+- Plugin hooks: stage context at session start and on every message; approvals only from the user's own words after
+  presentation (plus a confirmation dialog where shown); job files, evidence and the generated plan protected; direct
+  build/render blocked; a turn cannot end without asking while something waits for the user.
+- User-only commands `/ulit-tutorial:approve`, `/ulit-tutorial:video-status`.
+
+## 0.7.0 — optional voice
+- Each video asks "voice or captions only?" (`start --narration`, `narration`). Captions-only videos need no voice service.
+- Voice through the user's ElevenLabs connection in Claude Code (hosted MCP, OAuth) with `voice-status` / `voice-lines`,
+  or an optional API key (`setup.mjs --elevenlabs-key`). Lines are cached by text, so unchanged lines are not paid twice.
+- Local Kokoro voice and its Python requirement removed.
+
+## 0.6.0 — verified elements, step-driven camera
+- Exact UI element per explained step (`locate.mjs`), proof sheets with a coordinate grid, Claude verification (`ulit.mjs focus`).
+- Camera zooms only on steps marked zoom (typing / unreadable text); otherwise wide and still. Rings end when the screen changes.
+- Camera and overlays share one coordinate system (letterbox fix).
+
+## 0.5.0 — action-driven demo, explanations, first-time-viewer story
+- Action timeline with boxes (typing, clicks with a response, dialogs, navigation); speed ramps (typing ≤ 1.25×, actions ≤ 1.6×, travel 2.5–4×).
+- Step callouts, focus rings, chapter cards; narration on steps.
+- Story order context → problem → stakes → solution → bridge; product-context.md; marketing principles bundled.
+- `ulit.mjs qa` quality gate; steps anchored to original-video times.
+
+## 0.4.0 — business workflow with approval gates
+- `ulit.mjs` job: analyze → clean → approve cleanup → story → overview → approve story → produce.
+- Any length and meeting recordings: product-area crop, camera-tile and black-frame removal, local transcription.
+- Tools from HyperFrames Desktop first; marketplace manifest.
+
+## 0.3.0 — storytelling scene engine
+- `story.mjs` scenes (elements + timed actions + camera), kit LightBrandBackdrop, logo-gradient accents, subtitles, `ulit-story-concept` skill, native render.
+
+## 0.1–0.2 — prototype
+- Edit plan → HyperFrames project, camera keys, title cards. See `docs/history-v0.1-v0.3.md`.

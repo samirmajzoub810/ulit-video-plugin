@@ -1,0 +1,38 @@
+// PreToolUse: keeps the workflow honest.
+//  - "ulit.mjs approve" is denied unless the user approved in their own words after the deliverable was presented;
+//    otherwise the user is asked to confirm in a dialog (where the permission mode shows dialogs).
+//  - The job state, the evidence file and the generated production plan cannot be edited by hand.
+//  - build.mjs / render.mjs are not run directly on a job: production goes through "ulit.mjs produce".
+import { basename, dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { input, out, safe, jobForCommand } from './common.mjs';
+import { approvalEvidence } from '../lib/workflow.mjs';
+
+const decide = (decision, reason) => out({hookSpecificOutput: {hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason}});
+safe(async () => {
+  const {tool_name: tool, tool_input: ti = {}, cwd} = await input();
+  if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) {
+    const path = String(ti.file_path ?? ti.notebook_path ?? '');
+    const isJobState = basename(path) === 'job.json' && existsSync(join(dirname(path), 'cleanup.md')) || /[\\/]\.ulit[\\/]/.test(path);
+    if (isJobState) return decide('deny', 'The video job state and the approval evidence are managed by ulit.mjs; do not edit them.');
+    if (/[\\/]storytelling[\\/](versions[\\/])?production-plan(-v\d+)?\.md$/.test(path))
+      return decide('deny', 'production-plan.md is generated: change story.json (the plan data), then run "ulit.mjs plan".');
+    return;
+  }
+  if (!['Bash', 'PowerShell'].includes(tool)) return;
+  const cmd = String(ti.command ?? '');
+  if (/(job\.json|\.ulit[\\/])/.test(cmd) && /(\brm\b|\bdel\b|Remove-Item|Set-Content|Out-File|Add-Content|Move-Item|Copy-Item|\bmv\b|\bcp\b|sed\s+-i|\btee\b|>)/.test(cmd))
+    return decide('deny', 'The video job state and the approval evidence are managed by ulit.mjs; do not change them by hand.');
+  if (/\b(build|render)\.mjs\b/.test(cmd) && !/\bulit(\.mjs)?\b/.test(cmd.replace(/ulit-node/g, '')) && /ulit-job|[\\/]project\b/.test(cmd))
+    return decide('deny', 'Videos of a job are produced with "ulit.mjs produce" (it checks both approvals), not with build.mjs/render.mjs directly.');
+  if (/(\bulit\.mjs\b|[\\/]bin[\\/]ulit\b)/.test(cmd) && /\bapprove\b/.test(cmd)) {
+    const job = jobForCommand(cmd, cwd);
+    if (!job) return;
+    const ev = approvalEvidence(job, {hooksActive: true});
+    if (ev.hooks && !ev.turn) return decide('deny', 'The user has not approved in their own words since you presented it' +
+      (ev.latest ? ` (their last message: "${ev.latest.text.slice(0, 160)}")` : '') + '. Present it, ask for feedback or approval, and wait for their reply.');
+    const what = /approve\s+(cleanup|story)/.exec(cmd)?.[1] ?? 'this step';
+    return decide('ask', `Record your approval of the ${what === 'cleanup' ? 'cleaned demo' : what === 'story' ? 'production plan' : what}` +
+      (ev.turn ? ` (you wrote: "${ev.turn.text.slice(0, 160)}")` : '') + '?');
+  }
+});

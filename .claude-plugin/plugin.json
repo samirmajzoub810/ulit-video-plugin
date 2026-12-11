@@ -1,0 +1,7 @@
+{
+  "name": "ulit-tutorial",
+  "version": "0.8.1",
+  "description": "Turn any recorded product demo into a branded ULiT tutorial video in HyperFrames: clean the recording, approve it, approve the story, produce.",
+  "author": {"name": "ULiT"},
+  "skills": "./skills/"
+}

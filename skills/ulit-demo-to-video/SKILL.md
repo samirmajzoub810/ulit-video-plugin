@@ -1,0 +1,76 @@
+---
+name: ulit-demo-to-video
+description: Turn any recorded product demo (any length, any application, also meeting recordings with a shared screen) into a finished ULiT tutorial video, step by step with the user - cleaned demo for approval, storytelling by the user or by Claude, a production plan document for approval, then production. Use when the user uploads or points to a demo video and asks to prepare, fix, clean, edit or produce it.
+---
+
+# From raw demo video to finished ULiT video
+
+The user is a business user: speak plainly, no file formats, flags or code in your messages. Commands run from the
+user's project folder with the Bash tool: `bash "${CLAUDE_PLUGIN_ROOT}/bin/ulit" <command>` (it finds Node itself, also
+the copy inside HyperFrames Desktop; job in `ulit-job/`; `--job <folder>` for a second video). `status` says where the job stands at any time; the plugin's hooks also remind you of the stage.
+
+**The workflow is a sequence with three stops where the user decides.** End your turn with a question at each stop:
+1. after presenting the cleaned demo, 2. when asking who writes the storytelling, 3. after presenting the production plan.
+Approvals are recorded only from the user's own words after you presented the deliverable: `approve` is refused
+otherwise, and in most modes the user also confirms it in a dialog. Never approve for the user, never edit the job files
+or the generated plan by hand, never run build/render directly; any later change cancels the approval it touches.
+The user can give feedback at any stop, as often as they want; nothing restarts.
+
+## 0. Ready? Voice or captions?
+
+`bash "${CLAUDE_PLUGIN_ROOT}/bin/ulit" setup` checks Node, FFmpeg and the HyperFrames CLI (all in HyperFrames Desktop).
+Tell the user in one sentence what to install if something is missing.
+
+Ask once per video: **"Do you want a voice narration, or captions only?"**
+- Captions only → `start "<video>" --narration none` (narration text appears as on-screen captions).
+- Voice → `start "<video>" --narration elevenlabs`, then `voice-status`. If not connected: explain that a voice needs an
+  ElevenLabs account and offer to connect it (with their OK: `claude mcp add --scope user --transport http elevenlabs
+  https://api.elevenlabs.io/v1/mcp`, then they type `/mcp` and sign in). Never block: continue meanwhile, and
+  `narration none` switches to captions. Never ask for an API key in the chat.
+
+## 1. Prepare the video → stop 1
+
+1. `analyze` (any length; crops to the product, skips camera-only parts, detects actions, transcribes the audio).
+2. Read `ulit-job/topics.md` and look at `overview-sheet.png` (one image). Choose **one workflow, end to end, in the
+   user's order**; mention other topics in one line.
+3. `clean --focus <start-end> [--focus ...]` (`--target` seconds, default 180). Check `cleaned-sheet.png` for anything
+   off-topic (other windows, black screens) and fix with `adjust`.
+4. **Stop 1:** present `ulit-job/cleaned.mp4`: length (from → to), what it shows, what you left out. Ask them to watch it
+   and say what to restore, remove or change. Feedback → `adjust --restore 31:40-32:10 --remove 35:00-35:45` (original
+   times, see `cleanup.md`) → present again. When they approve in their words → `approve cleanup`.
+
+## 2. Storytelling → stop 2 → production plan → stop 3
+
+5. **Stop 2:** ask: **"Do you want to write the storytelling and narration yourself, or should I create it from the
+   video?"** Then `story-mode claude` or `story-mode user`.
+   - `user`: `storytelling/my-story.md` is a template for them (context, problem, stakes, solution, demo parts,
+     narration, tone). Tell them where it is; when they say it is ready, read it and turn it into the plan below,
+     keeping their words and filling only what they left empty (say what you added).
+   - `claude`: write it as below.
+6. Understand the product and the demo: `actions` (`actions.md` with what was said around each action, one picture),
+   `topics.md`, approved company knowledge. Follow the `ulit-story-concept` skill: `product-context.md` (once per
+   product), `story.json` with `concept` (2–3 sentences: the storytelling idea), `audience`, the five-beat opening
+   (context → problem → stakes → solution → bridge, each with `role`), 2–5 `chapters`, one `step` (label ≤ 8 words,
+   `why`, narration line) per action the viewer must understand, the ending. Anchor chapters and steps with `source` =
+   the Original time from `actions.md`. Voice (if narrated): `voice` = ElevenLabs voice name or id (default "Daniel").
+7. **Check every element:** `focus` draws `ulit-job/focus-N.png` (lime box = element, red dot = point, 10 % grid). Look
+   at each; correct wrong ones with `focus --set 5=0.30,0.24` (`zoom` only for typing or unreadable text, `ring` for a
+   visible control, `none` if not visible), re-check, then `focus --verify all`. Never verify without looking.
+8. `plan` checks quality (`qa`) and writes **`storytelling/production-plan.md`**: summary and durations, concept,
+   opening beat by beat (narration, on-screen text, animations), demo chapter by chapter (explanations, narration,
+   emphasis), ending, full script, visual style, feedback log. Earlier versions stay in `storytelling/versions/`.
+9. **Stop 3:** present the plan in plain words (scenario, durations, the opening, the chapters, how narration works) and
+   give the file path. Ask for changes or approval. Feedback (new intro, another business scenario, remove a part, other
+   wording, a new creative idea) → change `story.json` (and `focus` if steps moved) → `plan` (new version, their words
+   are logged) → present what changed. When they approve in their words → `approve story`.
+
+## 3. Produce
+
+10. Narration (only if `narration elevenlabs`): `voice-lines` lists every line with its target MP3 file. With the
+    ElevenLabs connection, generate each line with its text-to-speech tool (story's voice and model; previous/next line
+    if accepted) and save it exactly at the file shown under `ulit-job/` (download a link, decode base64). Repeat until
+    nothing is left. With an API key, `produce` generates missing lines itself.
+11. `produce` builds the editable HyperFrames project (`ulit-job/project`) and renders `ulit-job/final.mp4`
+    (about 2–3 minutes per minute of video). Look at `final-sheet.png` (one image): callouts beside their action, rings on
+    the right element, zoom only on typing, captions readable, nothing leaving the frame.
+12. Give the user the video and its length; offer changes. Changes to content go back through `plan` and stop 3.

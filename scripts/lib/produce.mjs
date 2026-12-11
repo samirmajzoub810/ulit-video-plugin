@@ -1,0 +1,249 @@
+// Stage 2 (action list + overview) and stage 3 (production) of the business workflow.
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { probe, tools, pluginRoot, ffmpeg } from './tools.mjs';
+import { clock } from './vision.mjs';
+import { compileScene } from '../story.mjs';
+import { contactSheet, evenly } from './sheet.mjs';
+import { direct, directSteps, maxScaleFor, segmentKeys } from './director.mjs';
+import { loadFocus } from './focus.mjs';
+import { speechAround } from './actions.mjs';
+import { loadWords } from './analyze.mjs';
+
+const WORDS_PER_SECOND = 2.6;
+const estimate = (text) => text.trim().split(/\s+/).length / WORDS_PER_SECOND + .3;
+const ROLES = ['context', 'problem', 'stakes', 'solution', 'bridge'];
+
+// Steps and chapters may be anchored to original-video times (`source`, seconds or "mm:ss"): they are converted to the
+// current cleaned timeline and steps snap to the nearest important action, so cleanup changes never break the story.
+export function normalize(draft, cleanup) {
+  const d = JSON.parse(JSON.stringify(draft));
+  const parse = (v) => typeof v === 'number' ? v : String(v).split(':').map(Number).reduce((t, p) => t * 60 + p, 0);
+  const toCleaned = (t) => {
+    const s = cleanup.spans.find((x) => t >= x.in && t <= x.out) ?? cleanup.spans.find((x) => x.in >= t);
+    return s ? +(s.at + (Math.max(t, s.in) - s.in) / s.speed).toFixed(2) : cleanup.duration;
+  };
+  for (const c of d.chapters ?? []) if (c.source !== undefined) c.at = toCleaned(parse(c.source));
+  for (const st of d.steps ?? []) {
+    if (st.source === undefined) continue;
+    const src = parse(st.source);
+    const near = cleanup.actions.filter((a) => a.importance >= 2 && Math.abs(a.source - src) <= 2.5)
+      .sort((a, b) => Math.abs(a.source - src) - Math.abs(b.source - src))[0];
+    st.at = near ? near.at : toCleaned(src);
+  }
+  if (d.chapters?.length) { d.chapters.sort((a, b) => a.at - b.at); d.chapters[0].at = Math.min(d.chapters[0].at, 0); }
+  return d;
+}
+
+// Important actions of the cleaned demo, with what the presenter said around them: the raw material for step labels.
+export function actionList(job, cleanup, {limit = 40} = {}) {
+  const words = loadWords(job.dir);
+  const list = cleanup.actions.filter((a) => a.importance >= 2).sort((a, b) => a.at - b.at);
+  const md = '# Actions in the cleaned demo\n\nTimes are cleaned-demo seconds (use them for `steps[].at` and `chapters[].at`).\n' +
+    'Use the Original time as `source` for steps and chapters: it survives later cleanup changes. Boxes are attached automatically. Sheet: actions-sheet.png.\n\n| # | Original | Cleaned | Kind | Where (x,y) | Said around it |\n|---|---|---|---|---|---|\n' +
+    list.map((a, i) => `| ${i + 1} | ${clock(a.source)} | ${a.at.toFixed(1)} | ${a.kind} | ${((a.box.x0 + a.box.x1) / 2).toFixed(2)}, ${((a.box.y0 + a.box.y1) / 2).toFixed(2)} | ${speechAround(words, a.source).slice(0, 160)} |`).join('\n') + '\n';
+  writeFileSync(join(job.dir, 'actions.md'), md);
+  const shown = list.length > limit ? list.filter((_, i) => i % Math.ceil(list.length / limit) === 0) : list;
+  if (shown.length) contactSheet(join(job.dir, 'cleaned.mp4'), shown.map((a) => Math.min(cleanup.duration - .05, a.end + .3)), join(job.dir, 'actions-sheet.png'),
+    {columns: 6, tileWidth: 320, labels: shown.map((a) => `${list.indexOf(a) + 1} ${a.kind} ${a.at.toFixed(1)}s`)});
+  return {md, count: list.length};
+}
+
+function withEstimates(scene) {
+  return scene && {...scene, beats: scene.beats.map((b) => b.voice ? {...b, voice: {text: b.voice.text, duration: b.voice.duration ?? estimate(b.voice.text)}} : b)};
+}
+
+// Demo sections: one segment per chapter (or the whole cleaned demo).
+function segmentsFor(draft, cleanup) {
+  if (draft.segments?.length) return draft.segments;
+  const starts = (draft.chapters ?? []).map((c) => c.at).filter((t) => t > .5 && t < cleanup.duration - .5).sort((a, b) => a - b);
+  const bounds = [0, ...starts, cleanup.duration];
+  return bounds.slice(1).map((out, i) => ({in: +bounds[i].toFixed(2), out: +out.toFixed(2)}));
+}
+
+export function storyCheck(draft) {
+  const problems = [];
+  const roles = (draft.story?.beats ?? []).map((b) => b.role).filter(Boolean);
+  for (const r of ROLES) if (!roles.includes(r)) problems.push(`The story has no "${r}" beat.`);
+  const order = roles.filter((r) => ROLES.includes(r)).map((r) => ROLES.indexOf(r));
+  if (order.some((v, i) => i && v < order[i - 1])) problems.push('Story beats are out of order (context → problem → stakes → solution → bridge).');
+  if (!(draft.chapters?.length >= 2)) problems.push('The demo needs at least two chapters.');
+  if (!(draft.steps?.length >= 3)) problems.push('The demo needs step explanations for its important actions.');
+  for (const s of draft.steps ?? []) if (!s.label || s.label.split(/\s+/).length > 8) problems.push(`Step label too long or missing: "${s.label}".`);
+  return problems;
+}
+
+export function overview(job, draftIn, cleanup) {
+  const draft = normalize(draftIn, cleanup);
+  if (!draft.story) throw new Error('story.json has no story scene. Write it with the ulit-story-concept skill.');
+  const story = compileScene(withEstimates(draft.story), {id: 'story', start: 0, assetName: (x) => x});
+  const outro = draft.outro ? compileScene(withEstimates(draft.outro), {id: 'outro', start: 0, assetName: (x) => x}) : {length: 0};
+  const demo = cleanup.duration;
+  const warnings = storyCheck(draft);
+  const lines = (scene) => (scene?.beats ?? []).filter((b) => b.voice).map((b) => '> ' + b.voice.text).join('\n');
+  const total = story.length / 30 + demo + outro.length / 30;
+  const chapters = [...(draft.chapters ?? [])].sort((a, b) => a.at - b.at);
+  const steps = [...(draft.steps ?? [])].sort((a, b) => a.at - b.at);
+  const demoPart = chapters.map((c, i) => {
+    const next = chapters[i + 1]?.at ?? Infinity;
+    return `**${i + 1}. ${c.title}** (${clock(c.at)})\n` + steps.filter((s) => s.at >= c.at && s.at < next)
+      .map((s) => `- ${s.label}${s.why ? ' — ' + s.why : ''}${s.voice ? `\n  > ${s.voice.text}` : ''}`).join('\n');
+  }).join('\n\n');
+  const narration = (job.narration ?? 'none') === 'none' ? 'Captions only (no voice): the narration below appears as on-screen text.'
+    : `Voice: ElevenLabs "${draft.voice ?? 'Daniel'}" (about ${narrationTakes(buildPlan(job, draftIn, cleanup).plan).reduce((n, t) => n + t.text.length, 0)} characters).`;
+  const md = `# ${draft.title}\n\n**Scenario:** ${draft.scenario ?? '(missing)'}\n\n**Narration:** ${narration}\n\n` +
+    `| | Duration |\n|---|---|\n| Story opening | ${clock(story.length / 30)} |\n| Product demo | ${clock(demo)} |\n| Ending | ${clock(outro.length / 30)} |\n| **Final video** | **${clock(total)}** |\n\n` +
+    `## Opening (narration)\n\n${lines(draft.story)}\n\n## Demo: chapters and on-screen explanations\n\n${demoPart}\n\n## Ending\n\n${lines(draft.outro)}\n\n` +
+    (warnings.length ? '**To fix before approval:** ' + warnings.join(' ') + '\n\n' : '') +
+    `Reply with any change to the story, the explanations or the wording, or "approved" to produce the video.\n`;
+  writeFileSync(join(job.dir, 'overview.md'), md);
+  return {md, total, warnings};
+}
+
+// ---- Narration (optional) ------------------------------------------------------------------------------------------
+// Mode "none": captions only; every narration line stays on screen as a caption, timed for comfortable reading.
+// Mode "elevenlabs": one audio file per line in ulit-job/voice/, listed in voice/lines.json. Claude creates them with the
+// ElevenLabs connection of Claude Code (hosted MCP) or, with an API key, the plugin fills missing ones via the API.
+export const readingTime = (text) => Math.max(1.8, text.trim().split(/\s+/).length / 2.3 + .6);
+
+function narrationTakes(plan) {
+  const takes = [];
+  for (const scene of [plan.story, plan.outro].filter(Boolean)) for (const b of scene.beats) if (b.voice) takes.push(b.voice);
+  for (const s of [...plan.segments, ...(plan.steps ?? [])]) if (s.voice) takes.push(s.voice);
+  return takes;
+}
+
+const lineFile = (voice, text) => 'line-' + createHash('sha1').update(voice + '|' + text).digest('hex').slice(0, 10) + '.mp3';
+
+// The list Claude works from when narrating with the ElevenLabs connection (same text → same file → no double billing).
+export function voiceLines(job, draft, cleanup) {
+  const {plan} = buildPlan(job, draft, cleanup);
+  const voice = draft.voice ?? 'Daniel';
+  const takes = narrationTakes(plan);
+  mkdirSync(join(job.dir, 'voice'), {recursive: true});
+  const lines = takes.map((t, i) => ({n: i + 1, text: t.text, file: 'voice/' + lineFile(voice, t.text),
+    previous: takes[i - 1]?.text ?? '', next: takes[i + 1]?.text ?? ''}))
+    .map((l) => ({...l, done: existsSync(join(job.dir, l.file))}));
+  const list = {voice, model: draft.voiceModel ?? 'eleven_multilingual_v2', format: 'mp3', characters: lines.reduce((n, l) => n + l.text.length, 0), lines};
+  writeFileSync(join(job.dir, 'voice', 'lines.json'), JSON.stringify(list, null, 1));
+  return list;
+}
+
+async function recordNarration(job, draft, plan, log) {
+  const takes = narrationTakes(plan);
+  if ((job.narration ?? 'none') === 'none') {
+    for (const t of takes) { t.duration = +readingTime(t.text).toFixed(2); delete t.file; }
+    log(`Captions only: ${takes.length} narration lines shown as on-screen captions (no voice).`);
+    return;
+  }
+  const voice = draft.voice ?? 'Daniel';
+  const missing = takes.filter((t) => !existsSync(join(job.dir, 'voice', lineFile(voice, t.text))));
+  if (missing.length) {
+    const {apiKey, resolveVoice, synthesize} = await import('./voice.mjs');
+    if (!apiKey()) throw new Error(`${missing.length} narration lines have no audio yet. Generate them with the ElevenLabs connection ` +
+      '(see voice/lines.json: one file per line), or switch to captions only with: ulit.mjs narration none');
+    const voiceId = await resolveVoice(voice);
+    log(`Generating ${missing.length} narration lines with the ElevenLabs API...`);
+    for (const t of missing) {
+      const i = takes.indexOf(t);
+      await synthesize(t.text, join(job.dir, 'voice', lineFile(voice, t.text)), {voiceId, model: draft.voiceModel, previous: takes[i - 1]?.text, next: takes[i + 1]?.text});
+    }
+  }
+  for (const t of takes) {
+    const file = join(job.dir, 'voice', lineFile(voice, t.text));
+    t.file = file; t.duration = +probe(file).duration.toFixed(3);
+    if (!(t.duration > .3)) throw new Error('The narration file for "' + t.text.slice(0, 50) + '" is empty or not audio: ' + file);
+  }
+  log(`Narration: ${takes.length} ElevenLabs lines (voice ${voice}).`);
+}
+
+export function buildPlan(job, draftIn, cleanup) {
+  const draft = normalize(draftIn, cleanup);
+  const plan = JSON.parse(JSON.stringify(draft));
+  const cleaned = join(job.dir, 'cleaned.mp4');
+  const info = probe(cleaned);
+  plan.sourceDuration = info.duration;
+  plan.sourceAspect = info.width / info.height;
+  plan.replace = true;
+  plan.segments = segmentsFor(draft, cleanup).map((s) => ({...s}));
+  const last = plan.segments.at(-1);
+  last.out = Math.min(last.out, +info.duration.toFixed(3));
+  // Steps take their moment, element box and emphasis from the verified focus layer (focus.json).
+  const focus = loadFocus(job.dir);
+  const byLabel = (st) => focus.steps.find((f) => f.label === st.label && Math.abs(f.stepAt - st.at) < 3);
+  const focusSteps = [];
+  for (const st of plan.steps ?? []) {
+    const f = byLabel(st);
+    if (!f) continue;
+    st.at = f.at;
+    if (f.box && f.emphasis !== 'none') st.box = f.box; else delete st.box;
+    // The ring belongs to one screen: it ends when the screen changes after the action (page, scroll, dialog).
+    const change = cleanup.actions.find((a) => ['navigation', 'scroll', 'dialog', 'update'].includes(a.kind) && a.at > f.at + .6);
+    if (change) st.ringUntil = change.at;
+    focusSteps.push({...f, at: f.at});
+  }
+  const {keys, shots} = directSteps(focusSteps, cleanup.actions, {duration: info.duration, maxScale: maxScaleFor(info.width)});
+  for (const s of plan.segments) if (!s.camera) s.camera = segmentKeys(keys, s);
+  return {plan, keys, shots, info, focus};
+}
+
+// Automatic checks run before rendering; Claude fixes the plan until they pass.
+export function quality(job, draftIn, cleanup) {
+  const draft = normalize(draftIn, cleanup);
+  const {plan, shots, info, focus} = buildPlan(job, draft, cleanup);
+  const issues = [...storyCheck(draft)], notes = [];
+  const missing = (draft.steps ?? []).filter((st) => !focus.steps.some((f) => f.label === st.label && Math.abs(f.stepAt - st.at) < 3));
+  if (missing.length) issues.push(`Run "focus": ${missing.length} steps have no element yet.`);
+  const unverified = focus.steps.filter((f) => f.emphasis !== 'none' && !f.verified);
+  if (unverified.length) issues.push(`Check and verify the element of steps ${unverified.map((f) => f.n).join(', ')} on the focus sheets.`);
+  const zoomTime = shots.reduce((n, s) => n + (s.until - s.start + .9), 0);
+  notes.push(`Camera: ${shots.length} zooms (only on steps marked zoom), wide and still ${Math.round(100 - zoomTime / info.duration * 100)} % of the demo.`);
+  if (zoomTime / info.duration > .5) issues.push('The camera is zoomed more than half of the demo: mark fewer steps "zoom".');
+  const steps = plan.steps ?? [];
+  // Explanations are measured by rhythm: one every ≤ 20 s on average, no silent stretch > 25 s, ≥ 2 per chapter.
+  const times = [0, ...steps.map((s) => s.at).sort((a, b) => a - b), info.duration];
+  const longestGap = Math.max(...times.slice(1).map((t, i) => t - times[i]));
+  notes.push(`Explanations: ${steps.length} steps over ${Math.round(info.duration)} s; longest stretch without one ${Math.round(longestGap)} s.`);
+  if (steps.length < info.duration / 20) issues.push(`Add on-screen explanations: at least ${Math.ceil(info.duration / 20)} steps for this demo.`);
+  if (longestGap > 25) issues.push(`A ${Math.round(longestGap)} s stretch of the demo has no explanation (max 25 s).`);
+  const chapters = [...(draft.chapters ?? [])].sort((a, b) => a.at - b.at);
+  chapters.forEach((c, i) => { const n = steps.filter((s) => s.at >= c.at && s.at < (chapters[i + 1]?.at ?? Infinity)).length; if (n < 2) issues.push(`Chapter "${c.title}" needs at least 2 explanations.`); });
+  const boxed = steps.filter((s) => s.box).length;
+  if (steps.length && boxed / steps.length < .6) issues.push('Many steps are not near a detected action: check their times against actions.md.');
+  const words = [...(draft.story?.beats ?? []), ...(draft.outro?.beats ?? []), ...steps, ...(draft.segments ?? [])].map((x) => x.voice?.text ?? '').join(' ').split(/\s+/).filter(Boolean).length;
+  const est = words / WORDS_PER_SECOND;
+  const story = compileScene(withEstimates(draft.story), {id: 'story', start: 0, assetName: (x) => x});
+  const outro = draft.outro ? compileScene(withEstimates(draft.outro), {id: 'outro', start: 0, assetName: (x) => x}) : {length: 0};
+  const total = story.length / 30 + info.duration + outro.length / 30;
+  const demoWords = [...steps, ...(draft.segments ?? [])].map((x) => x.voice?.text ?? '').join(' ').split(/\s+/).filter(Boolean).length;
+  const demoDensity = demoWords / WORDS_PER_SECOND / info.duration;
+  notes.push(`Narration: about ${Math.round(est / total * 100)} % of the film spoken (demo ${Math.round(demoDensity * 100)} %).`);
+  if (demoDensity < .3) issues.push('The demo is too quiet: give more steps a short narration line (aim for 45–65 % speech).');
+  if (demoDensity > .75) issues.push('The demo narration is too dense: shorten lines.');
+  return {issues, notes};
+}
+
+export async function produce(job, draft, cleanup, {log = console.log, draftQuality = false} = {}) {
+  const {plan, shots} = buildPlan(job, draft, cleanup);
+  log(`Camera: ${shots.length} zooms on verified elements.`);
+  await recordNarration(job, draft, plan, log);
+  writeFileSync(join(job.dir, 'plan.json'), JSON.stringify(plan, null, 1));
+  const project = join(job.dir, 'project');
+  const node = (args) => {
+    const r = spawnSync(process.execPath, args, {env: tools().env, stdio: 'inherit'});
+    if (r.status !== 0) throw new Error('Step failed: ' + args.join(' '));
+  };
+  log('Building the HyperFrames project...');
+  node([join(pluginRoot, 'scripts', 'build.mjs'), join(job.dir, 'plan.json'), join(job.dir, 'cleaned.mp4'), project]);
+  const out = join(job.dir, draftQuality ? 'draft.mp4' : 'final.mp4');
+  log('Rendering...');
+  node([join(pluginRoot, 'scripts', 'render.mjs'), project, out, ...(draftQuality ? ['--draft'] : [])]);
+  const final = probe(out);
+  contactSheet(out, evenly([[0, final.duration]], 24), join(job.dir, (draftQuality ? 'draft' : 'final') + '-sheet.png'));
+  return {out, duration: final.duration};
+}
+
+export const hashFile = (file) => createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 16);
+export { ffmpeg };

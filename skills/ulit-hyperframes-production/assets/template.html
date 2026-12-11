@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>%%TITLE%%</title>
+<link rel="stylesheet" href="assets/brand.css">
+</head>
+<body>
+<main id="main" data-composition-id="main" data-width="1920" data-height="1080" data-duration="%%TOTAL%%">
+  <div class="brand-backdrop" aria-hidden="true"></div>
+  %%STORY%%
+  <div class="demo-stage" id="demo-stage">
+    <div class="clip screen screen-matte" id="screen-matte" data-start="%%DEMO_START%%" data-duration="%%DEMO_DURATION%%" data-track-index="2"></div>
+    %%SHOTS%%
+  </div>
+  %%OVERLAYS%%
+  %%OUTRO%%
+  %%SUBTITLES%%
+  %%AUDIO%%
+</main>
+<script src="assets/gsap.min.js"></script>
+<script>
+  window.__timelines = window.__timelines || {};
+  const timeline = gsap.timeline({paused:true});
+  const OPS = %%OPS%%;
+  const CAMERA = %%CAMERA%%;
+  const HANDOFF = %%HANDOFF%%;
+  const STEPS = %%STEPS%%;
+  const poses = {};
+  const TOTAL = %%TOTAL%%;
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+
+  const original = {};
+  for (const op of OPS) if (op.op === 'swap' && !(op.sel in original)) original[op.sel] = $(op.sel).innerHTML;
+
+  // Discrete tweens (enter, exit, move, dim, stamp...) carry explicit from and to values, so any frame can be sought.
+  for (const op of OPS) {
+    if (op.op === 'init') gsap.set(op.sel, op.vars);
+    else if (op.op === 'fromTo') timeline.fromTo(op.sel, op.from, {...op.to, duration:op.dur, ease:op.ease || 'power2.out', immediateRender:false}, op.at);
+    else if (op.op === 'words') {
+      const words = $$(op.sel + ' .w > span');
+      gsap.set(words, {yPercent:115});
+      timeline.fromTo(words, {yPercent:115}, {yPercent:0, duration:op.dur, stagger:op.stagger, ease:'power3.out', immediateRender:false}, op.at);
+    }
+  }
+
+  // Continuous state (scene cameras, counters, typing, text swaps, demo camera) is a pure function of time.
+  const scenes = {};
+  for (const op of OPS) {
+    if (op.op === 'camera-init') scenes[op.scene] = {start: op.to, moves: []};
+    if (op.op === 'camera') scenes[op.scene].moves.push(op);
+  }
+  const eased = (name, p) => gsap.parseEase(name || 'power2.inOut')(clamp(p));
+  const cameraAt = (scene, t) => {
+    let pose = scene.start;
+    for (const m of scene.moves) {
+      if (t < m.at) break;
+      const p = eased(m.ease, (t - m.at) / m.dur);
+      pose = {x: m.from.x + (m.to.x - m.from.x) * p, y: m.from.y + (m.to.y - m.from.y) * p,
+        scale: Math.exp(Math.log(m.from.scale) + (Math.log(m.to.scale) - Math.log(m.from.scale)) * p)};
+    }
+    return pose;
+  };
+  const format = (v, f) => {
+    if (f === 'clock') { const t = Math.max(0, Math.round(v)), h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60;
+      return (h ? h + ':' + String(m).padStart(2,'0') : String(m)) + ':' + String(s).padStart(2,'0'); }
+    if (f === 'percent') return Math.round(v) + '%';
+    return String(Math.round(v));
+  };
+  const bySel = (kind) => { const map = {}; for (const op of OPS) if (op.op === kind) (map[op.sel] ||= []).push(op); return map; };
+  const counts = bySel('count'), types = bySel('type'), swaps = bySel('swap');
+  const render = (t) => {
+    for (const [id, scene] of Object.entries(scenes)) {
+      const c = cameraAt(scene, t);
+      gsap.set('#' + id + '-world', {x: 960 - c.x * c.scale, y: 540 - c.y * c.scale, scale: c.scale, transformOrigin:'0 0'});
+    }
+    for (const [sel, list] of Object.entries(counts)) {
+      let v = list[0].from, op = list[0];
+      for (const o of list) { if (t < o.at) break; op = o; v = o.from + (o.to - o.from) * eased(o.ease, (t - o.at) / o.dur); }
+      $(sel).textContent = op.prefix + format(v, op.format) + op.suffix;
+    }
+    for (const [sel, list] of Object.entries(types)) {
+      let text = '';
+      for (const o of list) { if (t < o.at) break; text = o.text.slice(0, Math.round(o.text.length * clamp((t - o.at) / o.dur))); }
+      $(sel).textContent = text;
+    }
+    for (const [sel, list] of Object.entries(swaps)) {
+      // Replace markup only when the active version changes, so word-rise tweens keep their nodes.
+      let version = -1, opacity = 1;
+      list.forEach((o, i) => {
+        if (t < o.at) return;
+        const p = clamp((t - o.at) / o.dur);
+        if (p >= .5) version = i;
+        opacity = Math.abs(p - .5) * 2;
+      });
+      const node = $(sel);
+      if (String(version) !== (node.dataset.version ?? '-1')) {
+        node.innerHTML = version < 0 ? original[sel] : list[version].html;
+        node.dataset.version = String(version);
+      }
+      node.style.opacity = opacity;
+    }
+    for (const {id, keys} of CAMERA) {
+      if (t < keys[0].at - .05 || t > keys[keys.length - 1].at + .05) continue;
+      let i = 1;
+      while (i < keys.length - 1 && t > keys[i].at) i++;
+      const a = keys[i - 1], b = keys[i];
+      const p = clamp((t - a.at) / (b.at - a.at));
+      const e = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      const scale = Math.exp(Math.log(a.scale) + (Math.log(b.scale) - Math.log(a.scale)) * e);
+      const edge = .5 / scale;
+      const x = Math.min(1 - edge, Math.max(edge, a.x + (b.x - a.x) * e));
+      const y = Math.min(1 - edge, Math.max(edge, a.y + (b.y - a.y) * e));
+      gsap.set('#' + id, {transformOrigin:'0 0', scale, xPercent:50 - 100*x*scale, yPercent:50 - 100*y*scale});
+      poses[id] = {x, y, scale};
+    }
+    // Step callouts sit next to the action and follow the camera; the ring frames the field or button.
+    const L = 160, T = 48, FW = 1600, FH = 900;
+    for (const st of STEPS) {
+      if (t < st.start - .05 || t > st.end + .05) continue;
+      const pose = poses[st.shot] || {x: .5, y: .5, scale: 1};
+      const a = clamp((t - st.start) / .3) * clamp((st.end - t) / .3);
+      const card = document.getElementById(st.id), ring = document.getElementById(st.id + '-ring');
+      const w = card.offsetWidth, h = card.offsetHeight;
+      let cx = L + 40, cy = T + FH - h - 40;
+      if (st.box) {
+        const X = (v) => L + FW * (.5 + pose.scale * (v - pose.x)), Y = (v) => T + FH * (.5 + pose.scale * (v - pose.y));
+        const r = {x0: Math.max(L + 6, X(st.box.x0) - 10), x1: Math.min(L + FW - 6, X(st.box.x1) + 10), y0: Math.max(T + 6, Y(st.box.y0) - 10), y1: Math.min(T + FH - 6, Y(st.box.y1) + 10)};
+        if (ring) Object.assign(ring.style, {left: r.x0 + 'px', top: r.y0 + 'px', width: Math.max(0, r.x1 - r.x0) + 'px', height: Math.max(0, r.y1 - r.y0) + 'px',
+          opacity: r.x1 - r.x0 > 20 && r.y1 - r.y0 > 12 ? a * clamp((st.ringEnd - t) / .25) : 0, transform: 'scale(' + (1.08 - .08 * clamp((t - st.start) / .4)) + ')'});
+        const mid = (r.y0 + r.y1) / 2;
+        if (r.x1 + 28 + w < L + FW - 20) { cx = r.x1 + 28; cy = mid - h / 2; }
+        else if (r.x0 - 28 - w > L + 20) { cx = r.x0 - 28 - w; cy = mid - h / 2; }
+        else { cx = Math.min(Math.max((r.x0 + r.x1) / 2 - w / 2, L + 20), L + FW - w - 20); cy = r.y1 + h + 40 < T + FH ? r.y1 + 24 : r.y0 - h - 24; }
+        cy = Math.min(Math.max(cy, T + 20), T + FH - h - 20);
+      }
+      Object.assign(card.style, {left: cx + 'px', top: cy + 'px', opacity: a, transform: 'translateY(' + (1 - a) * 14 + 'px) scale(' + (.96 + .04 * a) + ')'});
+    }
+    for (const el of document.querySelectorAll('.chapter-card')) {
+      const s0 = +el.dataset.start, d = +el.dataset.duration;
+      const a = clamp((t - s0) / .3) * clamp((s0 + d - t) / .35);
+      el.style.opacity = a;
+      el.firstElementChild.style.transform = 'translateY(' + (1 - a) * 18 + 'px) scale(' + (.97 + .03 * a) + ')';
+    }
+  };
+  const clock = {t: 0};
+  timeline.fromTo(clock, {t: 0}, {t: TOTAL, duration: TOTAL, ease: 'none', immediateRender: false, onUpdate: () => render(clock.t)}, 0);
+  render(0);
+
+  // Story → demo handoff: the footage grows out of the last story object.
+  if (HANDOFF) {
+    gsap.set('#demo-stage', {transformOrigin: '0 0', x: HANDOFF.x, y: HANDOFF.y, scale: HANDOFF.scale});
+    timeline.fromTo('#demo-stage', {x: HANDOFF.x, y: HANDOFF.y, scale: HANDOFF.scale},
+      {x: 0, y: 0, scale: 1, duration: .9, ease: 'power3.inOut', immediateRender: false}, HANDOFF.at);
+  }
+  window.__timelines.main = timeline;
+</script>
+</body>
+</html>

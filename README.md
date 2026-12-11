@@ -1,0 +1,161 @@
+# ULiT video plugin
+
+Turn a recorded product demo into a professional ULiT tutorial video, by talking to Claude in HyperFrames Desktop or
+Claude Code.
+
+You give Claude a recording of any length (a screen recording, or a Teams/Meet meeting with a shared screen). Claude then
+guides you through three stops where you decide:
+
+1. **Cleaned demo.** Claude crops to the product, cuts pauses, waiting, other windows and black screens, keeps the real
+   actions and speeds up mouse travel. *Stop 1: you watch it and ask for changes or approve.*
+2. **Storytelling.** *Stop 2: you choose* to write it yourself (a template is created) or to let Claude write it from the
+   video. Claude writes the complete **production plan** in `storytelling/production-plan.md`: concept, business context,
+   problem, solution, demo chapters, narration, on-screen explanations, animations and durations.
+   *Stop 3: you discuss it* ("change the intro", "add a scenario", "remove that part") until you approve. Every version is kept.
+3. **Video.** Claude produces the MP4, with a voice (ElevenLabs, optional) or with captions only. The result has an
+   animated opening in the ULiT / négoptim style, zooms only on typing, rings on the exact buttons and fields, chapter
+   cards and an end card. The video stays editable in HyperFrames.
+
+The plugin enforces this order with Claude Code hooks: nothing is approved without your own words, and nothing is
+produced before both approvals.
+
+---
+
+## Install (first time, about 15 minutes)
+
+### 1. What you need
+
+| What | Required? | Notes |
+|---|---|---|
+| Windows 10/11 64-bit | yes (tested) | macOS 13+ and Linux x64 should work but are **not tested yet** |
+| [HyperFrames Desktop](https://hyperframes.studio/download) | yes | Free. Sign in with a free HeyGen account. Includes the video engine, FFmpeg and Node.js. |
+| Claude Code with a Claude plan (Pro, Max or Team) | yes | Desktop offers an **Install Claude Code** button, or see https://claude.ai/code. Sign in once. |
+| [Git for Windows](https://git-scm.com/download/win) | yes on Windows | Claude Code uses it for its shell, and it downloads the plugin. Default options are fine. |
+| Access to this GitHub repository | yes while it is private | Ask the owner to invite your GitHub account. Sign in to GitHub once (see step 3). |
+| ElevenLabs account | no | Only for a spoken voice. Without it, videos use on-screen captions. |
+| Disk and internet | — | About 3 GB free. The first video downloads about 1 GB (speech model, render browser), once. |
+
+You do **not** need to install Node.js, FFmpeg or Python.
+
+### 2. Check Claude Code
+
+Open a terminal (Windows: "Terminal" or "PowerShell") and run:
+
+```text
+claude --version
+```
+
+If it isn't found, install Claude Code (Desktop's button or https://claude.ai/code), open a new terminal and try again.
+
+### 3. Install the plugin
+
+The repository is private, so sign in to GitHub once: either install [GitHub CLI](https://cli.github.com) and run
+`gh auth login`, or let Git ask for your GitHub login the first time. Then:
+
+```text
+claude plugin marketplace add samirmajzoub810/ulit-video-plugin
+claude plugin install ulit-tutorial@ulit
+```
+
+You should see `Successfully installed plugin: ulit-tutorial@ulit`.
+
+### 4. Check the computer
+
+Start Claude Code in any folder (`claude`) and type:
+
+```text
+/ulit-tutorial:setup
+```
+
+Claude runs the plugin's check. It should report Node.js, FFmpeg and the HyperFrames CLI with ✓. Voice is optional. If
+something shows ✗, the line says what to install.
+
+### 5. Optional: voice narration
+
+Connect Claude Code to your ElevenLabs account once (official hosted connector, sign-in, no API key):
+
+```text
+claude mcp add --scope user --transport http elevenlabs https://api.elevenlabs.io/v1/mcp
+```
+
+Then in Claude Code type `/mcp`, choose **elevenlabs** and sign in. A 5-minute video uses about 2,500–3,500 characters of
+your ElevenLabs plan.
+
+---
+
+## Make a video
+
+1. Create a folder for the video and put your recording in it (MP4).
+2. Open that folder in **HyperFrames Desktop** (as a project) or in a terminal with `claude`.
+3. Ask:
+
+   > Prepare this demo video for a tutorial: my-recording.mp4
+
+4. Answer Claude's questions: voice or captions, then your feedback at each stop. Reply in your own words, for example
+   "remove the part around 2:10", "start with the problem our buyers have", or "approved". When you approve, Claude Code
+   may show a confirmation dialog: accept it.
+
+Everything stays in your folder:
+
+| Folder | What is in it |
+|---|---|
+| `ulit-job/` | cleaned demo, analysis, the editable HyperFrames project (`project/`), the final video `final.mp4` |
+| `storytelling/` | the production plan, earlier versions, your own story template if you chose to write it |
+| `.ulit/` | the record of your messages used for approvals |
+
+Useful anytime: `/ulit-tutorial:setup` (check the computer), `/ulit-tutorial:video-status` (where the video stands) and `/ulit-tutorial:approve` (approve the step
+waiting for you).
+
+**Recording tips:** record the full screen at 1080p or more; close notifications; use demo data, because file pickers,
+taskbars and other windows are visible; do each step once, calmly. Talking while recording helps Claude understand
+the actions.
+
+**How long it takes:** cleanup is 1–5 minutes, even for a 1-hour meeting (plus about 8 minutes of transcription per hour
+of audio). Rendering takes about 2–3 minutes per minute of final video.
+
+---
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `Node.js was not found` | Install HyperFrames Desktop (it contains Node), or install Node 20+ from nodejs.org. |
+| `FFmpeg was not found` | Install HyperFrames Desktop, or set `HYPERFRAMES_FFMPEG_PATH` / `HYPERFRAMES_FFPROBE_PATH`. |
+| `bash` not found (Windows) | Install Git for Windows, then restart Claude Code. |
+| `claude plugin marketplace add` fails | Check that you are signed in to GitHub (`gh auth status`) and invited to the repository. |
+| Approval keeps being refused | Reply in your own words after Claude shows the result ("approved", "yes, go ahead"). Feedback such as "yes but…" counts as a change request. |
+| The voice isn't used | Run `/mcp` and check that **elevenlabs** is connected, or continue with captions only. |
+| Something else | Ask Claude: "show me the ULiT video status". Send the owner the `ulit-job/*.md` files and a screenshot. |
+
+Update the plugin later with `claude plugin marketplace update ulit`, then `claude plugin update ulit-tutorial@ulit`.
+
+---
+
+## For developers
+
+```text
+git clone https://github.com/samirmajzoub810/ulit-video-plugin.git && cd ulit-video-plugin
+bash bin/ulit selftest     # 16 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
+bash bin/ulit setup        # tool check
+bash bin/ulit help         # workflow commands
+claude --plugin-dir .      # try local changes without installing
+```
+
+```text
+.claude-plugin/   plugin.json + marketplace.json        hooks/hooks.json   workflow guard rails
+.codex-plugin/    Codex manifest (no hooks there)       commands/          /ulit-tutorial:setup, :approve, :video-status
+bin/              ulit, ulit-node (find Node, incl. HyperFrames Desktop's)
+skills/           ulit-demo-to-video (entry), ulit-recording-edit, ulit-story-concept, ulit-hyperframes-production
+scripts/          ulit.mjs (workflow), setup.mjs, selftest.mjs, build.mjs, render.mjs, story.mjs, camera.mjs,
+                  hooks/ (context, prompt, guard, stop), lib/ (tools, workflow, plan, analyze, actions, clean, focus,
+                  locate, director, produce, voice, sheet, vision)
+docs/             concept, architecture, version history
+```
+
+No npm install: only Node built-ins. Tools are found in this order: environment variables, HyperFrames Desktop's bundled
+copies, a developer install inside the plugin, then PATH. Change the workflow in skills and scripts, never in one video's
+files. See `docs/architecture.md` and `CHANGELOG.md`.
+
+## Licence
+
+Proprietary, ULiT (`LICENSE`). Third-party components: `THIRD_PARTY_NOTICES.md`.

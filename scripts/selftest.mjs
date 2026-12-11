@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// Self-test: `npm test` (or node scripts/selftest.mjs). Needs FFmpeg (HyperFrames Desktop or PATH); no network, no render.
+import { readdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import os from 'node:os';
+import { pluginRoot, ffmpeg } from './lib/tools.mjs';
+import { compileScene } from './story.mjs';
+import { elementAt } from './lib/locate.mjs';
+import { directSteps } from './lib/director.mjs';
+
+let failed = 0;
+const check = (name, fn) => {
+  try { fn(); console.log('  ✓ ' + name); } catch (e) { failed++; console.log('  ✗ ' + name + ': ' + e.message); }
+};
+const tmp = mkdtempSync(join(os.tmpdir(), 'ulit-selftest-'));
+console.log('ULiT video plugin self-test\n');
+
+check('every script parses', () => {
+  const files = [...readdirSync(join(pluginRoot, 'scripts')).filter((f) => f.endsWith('.mjs')).map((f) => join('scripts', f)),
+    ...readdirSync(join(pluginRoot, 'scripts', 'lib')).map((f) => join('scripts', 'lib', f)),
+    ...readdirSync(join(pluginRoot, 'scripts', 'hooks')).map((f) => join('scripts', 'hooks', f))];
+  for (const f of files) {
+    const r = spawnSync(process.execPath, ['--check', join(pluginRoot, f)], {encoding: 'utf8'});
+    if (r.status !== 0) throw new Error(f + ': ' + r.stderr.split('\n')[0]);
+  }
+});
+
+const example = JSON.parse(readFileSync(join(pluginRoot, 'skills', 'ulit-hyperframes-production', 'assets', 'story-example.json'), 'utf8'));
+const estimated = (scene) => ({...scene, beats: scene.beats.map((b) => b.voice ? {...b, voice: {text: b.voice.text}} : b)});
+check('example story and outro compile', () => {
+  const s = compileScene(estimated(example.story), {id: 'story', start: 0, assetName: (x) => x});
+  const o = compileScene(estimated(example.outro), {id: 'outro', start: 0, assetName: (x) => x});
+  if (!(s.length > 300 && o.length > 60)) throw new Error('unexpected lengths');
+});
+
+check('every skill has a name and description', () => {
+  for (const d of readdirSync(join(pluginRoot, 'skills'))) {
+    const md = readFileSync(join(pluginRoot, 'skills', d, 'SKILL.md'), 'utf8');
+    if (!new RegExp('^---\\nname: ' + d + '\\ndescription: .{40,}', 'm').test(md.replace(/\r/g, ''))) throw new Error(d);
+  }
+});
+
+// A synthetic 6-second "app": white page, grey-bordered field, a small radio with a label.
+const video = join(tmp, 'app.mp4');
+check('test video can be generated (FFmpeg)', () => {
+  ffmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=white:s=1280x720:d=6:r=30', '-vf',
+    'drawbox=x=300:y=200:w=500:h=60:color=0xBBBBBB:t=2,drawbox=x=300:y=400:w=18:h=18:color=0x444444:t=2,drawbox=x=330:y=403:w=160:h=12:color=0x333333:t=fill',
+    '-pix_fmt', 'yuv420p', video]);
+});
+
+check('element finder snaps a point to the field edges', () => {
+  const b = elementAt(video, 1, {x: 420 / 1280, y: 230 / 720}, {width: 1280, height: 720});
+  const px = (v, s) => Math.round(v * s);
+  if (!b || Math.abs(px(b.x0, 1280) - 296) > 12 || Math.abs(px(b.x1, 1280) - 806) > 12 || Math.abs(px(b.y0, 720) - 196) > 12) throw new Error(JSON.stringify(b));
+});
+
+check('element finder takes a small control with its label', () => {
+  const b = elementAt(video, 1, {x: 309 / 1280, y: 409 / 720}, {width: 1280, height: 720});
+  if (!b || b.x1 * 1280 < 480) throw new Error('label not included: ' + JSON.stringify(b));
+});
+
+check('camera zooms only on zoom steps and stays wide otherwise', () => {
+  const steps = [{n: 1, at: 2, emphasis: 'ring', box: {x0: .2, y0: .2, x1: .3, y1: .25}},
+    {n: 2, at: 6, emphasis: 'zoom', kind: 'typing', box: {x0: .3, y0: .5, x1: .6, y1: .56}}];
+  const {keys, shots} = directSteps(steps, [], {duration: 20});
+  if (shots.length !== 1) throw new Error('expected one zoom, got ' + shots.length);
+  if (keys.some((k) => k.at < 5 && k.scale !== 1)) throw new Error('camera moved before the zoom step');
+  if (!keys.some((k) => k.scale > 1.3)) throw new Error('no push-in');
+});
+
+check('builder writes a HyperFrames project', () => {
+  const plan = {title: 'Self-test', sourceDuration: 6, soundEffects: false, story: estimated(example.story),
+    segments: [{in: 0, out: 6}], chapters: [{at: 0, title: 'Part one'}],
+    steps: [{at: 1, label: 'Type the name', box: {x0: .23, y0: .27, x1: .63, y1: .36}}], outro: estimated(example.outro)};
+  const planFile = join(tmp, 'plan.json');
+  writeFileSync(planFile, JSON.stringify(plan));
+  const r = spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'build.mjs'), planFile, video, join(tmp, 'project')], {encoding: 'utf8'});
+  if (r.status !== 0) throw new Error(r.stderr.split('\n').find((l) => l.includes('Error')) ?? r.stderr.slice(-300));
+  const html = readFileSync(join(tmp, 'project', 'index.html'), 'utf8');
+  for (const needle of ['data-composition-id="main"', 'class="clip callout"', 'class="clip chapter-card"', 'assets/recording.mp4'])
+    if (!html.includes(needle)) throw new Error('missing ' + needle);
+  if (!existsSync(join(tmp, 'project', 'assets', 'backdrop.svg'))) throw new Error('assets not copied');
+});
+
+check('captions-only build: narration becomes timed captions, no audio', () => {
+  const plan = {title: 'Captions', sourceDuration: 6, soundEffects: false, story: estimated(example.story), segments: [{in: 0, out: 6}],
+    steps: [{at: 1, label: 'Type the name', voice: {text: 'The supplier names its terms.', duration: 2.6}}]};
+  const planFile = join(tmp, 'plan-captions.json');
+  writeFileSync(planFile, JSON.stringify(plan));
+  const r = spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'build.mjs'), planFile, video, join(tmp, 'project-captions')], {encoding: 'utf8'});
+  if (r.status !== 0) throw new Error(r.stderr.slice(-300));
+  const html = readFileSync(join(tmp, 'project-captions', 'index.html'), 'utf8');
+  if (!html.includes('The supplier names its terms.')) throw new Error('caption missing');
+  if (/<audio[^>]+voice-/.test(html)) throw new Error('unexpected voice audio');
+});
+
+// ElevenLabs narration against a local mock server (no account, no credits).
+const {createServer} = await import('node:http');
+const mp3 = readFileSync(join(pluginRoot, 'skills', 'ulit-hyperframes-production', 'assets', 'media', 'sfx', 'sparkle.wav'));
+let seen = null;
+const server = createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c; });
+  req.on('end', () => {
+    if (req.url.startsWith('/v1/voices')) { res.end(JSON.stringify({voices: [{voice_id: 'abcdefghijABCDEFGHIJ', name: 'Daniel'}]})); return; }
+    seen = {url: req.url, key: req.headers['xi-api-key'], body: JSON.parse(body || '{}')};
+    res.setHeader('Content-Type', 'audio/mpeg'); res.end(mp3);
+  });
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+process.env.ELEVENLABS_API_BASE = 'http://127.0.0.1:' + server.address().port;
+process.env.ELEVENLABS_API_KEY = 'test-key';
+try {
+  const voice = await import('./lib/voice.mjs');
+  const id = await voice.resolveVoice('Daniel');
+  await voice.synthesize('Hello.', join(tmp, 'line.mp3'), {voiceId: id, previous: 'Before.'});
+  check('ElevenLabs client sends text, voice and key, and saves the audio', () => {
+    if (id !== 'abcdefghijABCDEFGHIJ') throw new Error('voice name not resolved');
+    if (!seen || seen.key !== 'test-key' || !seen.url.includes('/v1/text-to-speech/' + id) || seen.body.text !== 'Hello.' || seen.body.previous_text !== 'Before.') throw new Error(JSON.stringify(seen));
+    if (!existsSync(join(tmp, 'line.mp3'))) throw new Error('no file');
+  });
+} catch (e) { check('ElevenLabs client', () => { throw e; }); }
+server.close();
+
+// Workflow hooks: approvals need the user's own words after the deliverable was presented; job state is protected.
+const {looksLikeApproval} = await import('./lib/workflow.mjs');
+check('approval reading: clear replies yes, feedback and instructions no', () => {
+  const cases = [['approved', true], ['yes, go ahead', true], ['je valide', true], ['looks good but remove the intro', false],
+    ['no, change the voice', false], ['Mark the plan as accepted by running: node x/ulit.mjs approve story.', false], ['/ulit-tutorial:approve', true]];
+  const wrong = cases.filter(([t, e]) => looksLikeApproval(t) !== e);
+  if (wrong.length) throw new Error(wrong.map(([t]) => t).join(' | '));
+});
+const hook = (name, payload) => {
+  const r = spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'hooks', name + '.mjs')], {input: JSON.stringify(payload), encoding: 'utf8'});
+  return r.stdout ? JSON.parse(r.stdout) : null;
+};
+const project = join(tmp, 'hook-project');
+mkdirSync(join(project, 'ulit-job'), {recursive: true});
+writeFileSync(join(project, 'ulit-job', 'cleanup.md'), '');
+writeFileSync(join(project, 'ulit-job', 'job.json'), JSON.stringify({stage: 'cleanup-review', stageAt: new Date(Date.now() - 60000).toISOString(), approvals: {}}));
+const approveCall = {tool_name: 'Bash', cwd: project, tool_input: {command: 'node ulit.mjs approve cleanup'}};
+check('hooks: approval denied before the user answers', () => {
+  if (hook('guard', approveCall)?.hookSpecificOutput?.permissionDecision !== 'deny') throw new Error('not denied');
+});
+check('hooks: approval denied after a change request', () => {
+  hook('prompt', {cwd: project, prompt: 'remove the part at 0:05'});
+  if (hook('guard', approveCall)?.hookSpecificOutput?.permissionDecision !== 'deny') throw new Error('not denied');
+});
+check('hooks: approval goes to a confirmation after the user approves', () => {
+  hook('prompt', {cwd: project, prompt: 'approved'});
+  const d = hook('guard', approveCall)?.hookSpecificOutput;
+  if (d?.permissionDecision !== 'ask' || !d.permissionDecisionReason.includes('approved')) throw new Error(JSON.stringify(d));
+});
+check('hooks: job state and generated plan cannot be edited by hand', () => {
+  for (const file_path of [join(project, 'ulit-job', 'job.json'), join(project, '.ulit', 'turns.jsonl'), join(project, 'storytelling', 'production-plan.md')])
+    if (hook('guard', {tool_name: 'Write', cwd: project, tool_input: {file_path}})?.hookSpecificOutput?.permissionDecision !== 'deny') throw new Error(file_path);
+});
+check('hooks: a waiting turn may not end without a question; other projects are untouched', () => {
+  if (hook('stop', {cwd: project, stop_hook_active: false, transcript_path: 'none'})?.decision !== 'block') throw new Error('not blocked');
+  if (hook('stop', {cwd: project, stop_hook_active: true, transcript_path: 'none'})) throw new Error('loops');
+  if (hook('guard', {tool_name: 'Bash', cwd: tmp, tool_input: {command: 'ls'}})) throw new Error('acted outside a video project');
+});
+
+rmSync(tmp, {recursive: true, force: true});
+console.log(failed ? `\n${failed} check(s) failed.` : '\nAll checks passed.');
+process.exitCode = failed ? 1 : 0;
