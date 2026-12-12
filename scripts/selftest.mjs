@@ -131,8 +131,9 @@ check('approval reading: clear replies yes, feedback and instructions no', () =>
   const wrong = cases.filter(([t, e]) => looksLikeApproval(t) !== e);
   if (wrong.length) throw new Error(wrong.map(([t]) => t).join(' | '));
 });
-const hook = (name, payload) => {
-  const r = spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'hooks', name + '.mjs')], {input: JSON.stringify(payload), encoding: 'utf8'});
+const hook = (name, payload, env = {}) => {
+  const r = spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'hooks', name + '.mjs')],
+    {input: JSON.stringify(payload), encoding: 'utf8', env: {...process.env, HYPERFRAMES_DESKTOP_PROJECT: '', ...env}});
   return r.stdout ? JSON.parse(r.stdout) : null;
 };
 const project = join(tmp, 'hook-project');
@@ -151,6 +152,28 @@ check('hooks: approval goes to a confirmation after the user approves', () => {
   hook('prompt', {cwd: project, prompt: 'approved'});
   const d = hook('guard', approveCall)?.hookSpecificOutput;
   if (d?.permissionDecision !== 'ask' || !d.permissionDecisionReason.includes('approved')) throw new Error(JSON.stringify(d));
+  // Inside HyperFrames Desktop the recorded words are enough: no dialog that its background runs cannot show.
+  const desktop = hook('guard', approveCall, {HYPERFRAMES_DESKTOP_PROJECT: project})?.hookSpecificOutput;
+  if (desktop?.permissionDecision !== 'allow') throw new Error('Desktop: ' + JSON.stringify(desktop));
+});
+check('hooks: HyperFrames whole-video skills cannot take over a job in progress; reference skills can', () => {
+  const skill = (name, cwd = project) => hook('guard', {tool_name: 'Skill', cwd, tool_input: {skill: name}})?.hookSpecificOutput?.permissionDecision;
+  if (skill('hyperframes-moments:moment-film') !== 'deny' || skill('hyperframes-desktop:storyboard') !== 'deny') throw new Error('not denied');
+  if (skill('hyperframes-desktop:hyperframes') || skill('ulit-tutorial:ulit-demo-to-video') || skill('hyperframes-moments:moment-film', tmp))
+    throw new Error('denied a skill it should allow');
+});
+check('hooks: a tutorial request is steered to the ULiT workflow, other messages are not', () => {
+  const fresh = join(tmp, 'fresh-project');
+  mkdirSync(join(fresh, 'assets'), {recursive: true});
+  const steer = (prompt, cwd = fresh) => /ulit-demo-to-video/.test(hook('prompt', {cwd, prompt})?.hookSpecificOutput?.additionalContext ?? '');
+  if (steer('Prepare this demo video for a tutorial')) throw new Error('steered without any video');
+  if (!steer('Turn C:/videos/demo-recording.mp4 into a tutorial')) throw new Error('named video not steered');
+  writeFileSync(join(fresh, 'assets', 'rec.mp4'), '');
+  const yes = ['Prepare this demo video for a tutorial', 'prépare mon enregistrement', 'clean up my recording please', 'fais un tuto avec la vidéo'];
+  const no = ['what time is it?', 'make the title bigger', 'add a logo to the slide'];
+  const wrong = [...yes.filter((t) => !steer(t)), ...no.filter((t) => steer(t))];
+  if (wrong.length) throw new Error(wrong.join(' | '));
+  if (existsSync(join(fresh, '.ulit'))) throw new Error('recorded words without a job');
 });
 check('hooks: job state and generated plan cannot be edited by hand', () => {
   for (const file_path of [join(project, 'ulit-job', 'job.json'), join(project, '.ulit', 'turns.jsonl'), join(project, 'storytelling', 'production-plan.md')])

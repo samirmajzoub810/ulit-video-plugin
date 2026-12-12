@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0 — HyperFrames Desktop
+- Requests to turn a recording into a tutorial (English or French, with a video in the project or named in the message)
+  are steered to `ulit-demo-to-video` instead of HyperFrames' own video skills; the same reminder accompanies every message
+  while a job is in progress.
+- While a job is in progress, HyperFrames' whole-video skills (moment-film, storyboard, reverse-any-video, viral-clone…)
+  are refused; reference skills (hyperframes, hyperframes-cli, registry, media-use, figma) stay available.
+- Inside HyperFrames Desktop an approval in the user's own words is recorded without a dialog (Desktop runs without
+  dialogs turn "ask" into a refusal). Without the user's words it is still refused.
+- Sharper skill and plugin descriptions; `/ulit-video` shortcut (personal skill installed by setup) for Desktop's `/`
+  menu, which does not list plugins; setup reports whether the plugin is installed for the user (Desktop needs that).
+- README: "In HyperFrames Desktop" (tick the plugin once per project), public install with `--scope user`.
+
 ## 0.8.1 — public release
 - Sound effects are now only CC0 (Kenney), original ULiT synth sounds and a generated whoosh, so they can be redistributed.
 - Node is found automatically (also HyperFrames Desktop's own copy); the multilingual speech model installs on first use;

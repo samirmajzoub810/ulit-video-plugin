@@ -1,7 +1,7 @@
 {
   "name": "ulit-tutorial",
-  "version": "0.8.1",
-  "description": "Turn any recorded product demo into a branded ULiT tutorial video in HyperFrames: clean the recording, approve it, approve the story, produce.",
+  "version": "0.9.0",
+  "description": "ULiT / négoptim tutorial videos from a screen recording or meeting recording: Claude cleans the demo, writes the story and production plan with you, and produces a branded HyperFrames video. Tick it once per project in HyperFrames Desktop (Skills → Your skills).",
   "author": {"name": "ULiT"},
   "skills": "./skills/"
 }

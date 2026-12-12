@@ -31,7 +31,6 @@ produced before both approvals.
 | [HyperFrames Desktop](https://hyperframes.studio/download) | yes | Free. Sign in with a free HeyGen account. Includes the video engine, FFmpeg and Node.js. |
 | Claude Code with a Claude plan (Pro, Max or Team) | yes | Desktop offers an **Install Claude Code** button, or see https://claude.ai/code. Sign in once. |
 | [Git for Windows](https://git-scm.com/download/win) | yes on Windows | Claude Code uses it for its shell, and it downloads the plugin. Default options are fine. |
-| Access to this GitHub repository | yes while it is private | Ask the owner to invite your GitHub account. Sign in to GitHub once (see step 3). |
 | ElevenLabs account | no | Only for a spoken voice. Without it, videos use on-screen captions. |
 | Disk and internet | — | About 3 GB free. The first video downloads about 1 GB (speech model, render browser), once. |
 
@@ -49,12 +48,12 @@ If it isn't found, install Claude Code (Desktop's button or https://claude.ai/co
 
 ### 3. Install the plugin
 
-The repository is private, so sign in to GitHub once: either install [GitHub CLI](https://cli.github.com) and run
-`gh auth login`, or let Git ask for your GitHub login the first time. Then:
+The repository is public, so no GitHub account is needed. Install it **for your user** (HyperFrames Desktop only sees
+plugins installed that way):
 
 ```text
 claude plugin marketplace add samirmajzoub810/ulit-video-plugin
-claude plugin install ulit-tutorial@ulit
+claude plugin install ulit-tutorial@ulit --scope user
 ```
 
 You should see `Successfully installed plugin: ulit-tutorial@ulit`.
@@ -67,8 +66,10 @@ Start Claude Code in any folder (`claude`) and type:
 /ulit-tutorial:setup
 ```
 
-Claude runs the plugin's check. It should report Node.js, FFmpeg and the HyperFrames CLI with ✓. Voice is optional. If
-something shows ✗, the line says what to install.
+Claude runs the plugin's check. It should report Node.js, FFmpeg, the HyperFrames CLI and the plugin "installed for your
+user" with ✓. Voice is optional. If something shows ✗, the line says what to install. The check also adds a
+`/ulit-video` shortcut for HyperFrames Desktop (a small personal skill in `~/.claude/skills/ulit-video`; delete that
+folder to remove it).
 
 ### 5. Optional: voice narration
 
@@ -86,7 +87,7 @@ your ElevenLabs plan.
 ## Make a video
 
 1. Create a folder for the video and put your recording in it (MP4).
-2. Open that folder in **HyperFrames Desktop** (as a project) or in a terminal with `claude`.
+2. Open that folder in **HyperFrames Desktop** (as a project, see below) or in a terminal with `claude`.
 3. Ask:
 
    > Prepare this demo video for a tutorial: my-recording.mp4
@@ -94,6 +95,19 @@ your ElevenLabs plan.
 4. Answer Claude's questions: voice or captions, then your feedback at each stop. Reply in your own words, for example
    "remove the part around 2:10", "start with the problem our buyers have", or "approved". When you approve, Claude Code
    may show a confirmation dialog: accept it.
+
+### In HyperFrames Desktop
+
+HyperFrames Desktop switches every Claude Code plugin **off for each new project** until you pick it, and its own video
+skills are always on. Once per project:
+
+1. In the chat, choose **Claude Code** as the agent (the HyperFrames agent cannot load plugins).
+2. Click **Skills** (the library icon) and tick **ulit-tutorial** under *Your skills*. It loads from your next message.
+3. Ask as above, or type `/ulit-video` and pick it: if the plugin is not ticked yet, Claude tells you to tick it.
+
+Plugins do not appear in Desktop's `/` menu; the `/ulit-video` shortcut is there for that. While a ULiT video is in
+progress in the project, the plugin keeps HyperFrames' own whole-video skills (moment-film, storyboard…) from taking it
+over; make other kinds of videos in another project folder.
 
 Everything stays in your folder:
 
@@ -122,7 +136,8 @@ of audio). Rendering takes about 2–3 minutes per minute of final video.
 | `Node.js was not found` | Install HyperFrames Desktop (it contains Node), or install Node 20+ from nodejs.org. |
 | `FFmpeg was not found` | Install HyperFrames Desktop, or set `HYPERFRAMES_FFMPEG_PATH` / `HYPERFRAMES_FFPROBE_PATH`. |
 | `bash` not found (Windows) | Install Git for Windows, then restart Claude Code. |
-| `claude plugin marketplace add` fails | Check that you are signed in to GitHub (`gh auth status`) and invited to the repository. |
+| `claude plugin marketplace add` fails | Check the internet connection and that Git for Windows is installed, then try again. |
+| HyperFrames Desktop doesn't use the plugin | Agent must be **Claude Code**; tick **ulit-tutorial** under **Skills → Your skills** (once per project). Not listed? Install it with `--scope user` (see step 3) and restart Desktop. |
 | Approval keeps being refused | Reply in your own words after Claude shows the result ("approved", "yes, go ahead"). Feedback such as "yes but…" counts as a change request. |
 | The voice isn't used | Run `/mcp` and check that **elevenlabs** is connected, or continue with captions only. |
 | Something else | Ask Claude: "show me the ULiT video status". Send the owner the `ulit-job/*.md` files and a screenshot. |
@@ -135,7 +150,7 @@ Update the plugin later with `claude plugin marketplace update ulit`, then `clau
 
 ```text
 git clone https://github.com/samirmajzoub810/ulit-video-plugin.git && cd ulit-video-plugin
-bash bin/ulit selftest     # 16 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
+bash bin/ulit selftest     # 18 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
 bash bin/ulit setup        # tool check
 bash bin/ulit help         # workflow commands
 claude --plugin-dir .      # try local changes without installing

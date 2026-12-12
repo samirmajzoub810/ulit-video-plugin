@@ -36,6 +36,49 @@ export function loadJob(jobDir) {
   try { return {...JSON.parse(readFileSync(join(jobDir, 'job.json'), 'utf8')), dir: jobDir}; } catch { return null; }
 }
 
+export const activeJobs = (jobs) => jobs.filter((j) => j.stage !== 'done');
+
+// --- Other video skills (HyperFrames Desktop) --------------------------------------------------------------------------
+// HyperFrames Desktop always loads its own skills next to ours. These plan or edit a whole video their own way; while a
+// ULiT job is in progress they would take the recording away from the guided workflow. Reference skills (hyperframes,
+// hyperframes-cli, hyperframes-registry, media-use, figma) stay allowed. Matched on the skill name, whatever the plugin.
+export const COMPETING_SKILLS = ['moment-film', 'moment-harvest', 'storyboard', 'reverse-any-video', 'style-sampling', 'slideshow',
+  'viral-clone', 'vox-explainer', 'visual-planning', 'hyperclipper', 'channel-style', 'talking-head-recut', 'product-launch-video',
+  'general-video', 'pr-to-video', 'faceless-explainer', 'workflow-recipes'];
+export function competingSkill(skill) {
+  const [plugin, name] = String(skill ?? '').includes(':') ? String(skill).split(':') : ['', String(skill ?? '')];
+  return plugin !== 'ulit-tutorial' && COMPETING_SKILLS.includes(name) ? name : null;
+}
+
+// --- A request for a ULiT tutorial before any job exists ----------------------------------------------------------------
+const VIDEO_FILE = /\.(mp4|mov|mkv|webm|m4v|avi)$/i;
+// Video files in the project folder or one level down (Desktop keeps imported media in a subfolder); not our own outputs.
+export function projectVideos(project) {
+  const found = [];
+  const look = (dir, depth) => {
+    let entries = [];
+    try { entries = readdirSync(dir, {withFileTypes: true}); } catch { return; }
+    for (const e of entries) {
+      if (e.isFile() && VIDEO_FILE.test(e.name)) found.push(join(dir, e.name));
+      else if (e.isDirectory() && depth > 0 && !/^(\.|node_modules$|ulit-job$|storytelling$|renders?$|out$)/.test(e.name)) look(join(dir, e.name), depth - 1);
+    }
+  };
+  look(project, 1);
+  return found;
+}
+// "Prepare this demo for a tutorial", "nettoie mon enregistrement", "turn my recording into a video" … (English, French).
+// Whole words, also with accents (\b only knows ASCII letters).
+const words = (alternatives) => new RegExp(`(?<![\\p{L}\\d])(${alternatives})(?![\\p{L}\\d])`, 'iu');
+const SUBJECT = words('demos?|démos?|recording|recorded|screen ?casts?|enregistrements?|enregistrée?s?|tuto(rial)?s?|walkthrough|meeting|réunion|teams');
+const VIDEO = words('videos?|vidéos?|clips?|mp4');
+const ACTION = words('prepare|clean|edit|fix|turn|make|produce|create|cut|trim|polish|tutorial|prépare[rz]?|nettoie[rz]?|monte[rz]?|fais|faire|crée[rz]?|transforme[rz]?|coupe[rz]?|retravaille[rz]?|améliore[rz]?');
+export function looksLikeTutorialRequest(text, project) {
+  const t = String(text ?? '');
+  const names = t.split(/[\s"'`]+/).some((w) => VIDEO_FILE.test(w.replace(/[.,;:!?)]+$/, '')));
+  const asks = (SUBJECT.test(t) && (ACTION.test(t) || VIDEO.test(t))) || (VIDEO.test(t) && ACTION.test(t) && names);
+  return asks && (names || projectVideos(project).length > 0);
+}
+
 // --- Evidence of the user's own words ------------------------------------------------------------------------------
 // Turns Claude starts itself (task notifications, wake-ups, system reminders) are not user words.
 export function isRealUserText(text) {

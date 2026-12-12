@@ -9,7 +9,7 @@
       "name": "ulit-tutorial",
       "source": "./",
       "description": "Recorded demo → cleaned demo → story → finished ULiT tutorial video (HyperFrames).",
-      "version": "0.8.1"
+      "version": "0.9.0"
     }
   ]
 }

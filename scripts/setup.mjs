@@ -4,8 +4,10 @@
 //   node scripts/setup.mjs --elevenlabs-key <key>   optional: store an ElevenLabs API key for this user (instead of the MCP connection)
 
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
-import { tools, hyperframes, dataDir } from './lib/tools.mjs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { tools, hyperframes, dataDir, pluginRoot } from './lib/tools.mjs';
 
 const ok = (m) => console.log('  ✓ ' + m), bad = (m) => { console.log('  ✗ ' + m); problems++; }, info = (m) => console.log('  · ' + m);
 let problems = 0;
@@ -32,6 +34,25 @@ else if (apiKey()) {
   try { const s = await subscription(); ok(`Voice (optional): ElevenLabs API key works (${s.tier}, ${s.limit - s.used} characters left this month)`); }
   catch (e) { info('Voice (optional): ' + e.message); }
 } else info('Voice (optional): not connected; videos will use captions only. To add a voice: claude mcp add --scope user --transport http elevenlabs https://api.elevenlabs.io/v1/mcp, then /mcp to sign in.');
+
+// HyperFrames Desktop sees only plugins installed for the user (not for one project), and lists them under Skills.
+const config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
+const enabled = readJson(join(config, 'settings.json')).enabledPlugins ?? {};
+const userScope = Object.entries(enabled).some(([id, on]) => on && id.startsWith('ulit-tutorial@'));
+if (userScope) ok('Plugin installed for your user: HyperFrames Desktop can use it (tick ulit-tutorial under Skills, once per project)');
+else info('Plugin not installed for your user, so HyperFrames Desktop will not see it. To use it there: claude plugin install ulit-tutorial@ulit --scope user');
+
+// The /ulit-video shortcut: HyperFrames Desktop's / menu lists personal skills but not plugins.
+const shortcut = join(config, 'skills', 'ulit-video', 'SKILL.md');
+const source = readFileSync(join(pluginRoot, 'personal-skill', 'ulit-video', 'SKILL.md'), 'utf8');
+const current = existsSync(shortcut) ? readFileSync(shortcut, 'utf8') : null;
+if (current === source) ok('Shortcut /ulit-video for HyperFrames Desktop is installed');
+else if (current !== null && !current.includes('installed-by: ulit-tutorial setup')) info('A different skill named ulit-video exists (' + shortcut + '); left unchanged');
+else {
+  try { mkdirSync(dirname(shortcut), {recursive: true}); writeFileSync(shortcut, source); ok('Shortcut /ulit-video for HyperFrames Desktop ' + (current ? 'updated' : 'installed') + ' (' + shortcut + ')'); }
+  catch (e) { info('Shortcut /ulit-video not installed: ' + e.message); }
+}
 
 console.log(problems ? `\n${problems} thing(s) to fix before making videos.` : '\nReady. In Claude Code, ask: "Fix my demo video <path to the video>".');
 process.exitCode = problems ? 1 : 0;

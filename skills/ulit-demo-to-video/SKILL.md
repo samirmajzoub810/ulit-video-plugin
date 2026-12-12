@@ -1,6 +1,6 @@
 ---
 name: ulit-demo-to-video
-description: Turn any recorded product demo (any length, any application, also meeting recordings with a shared screen) into a finished ULiT tutorial video, step by step with the user - cleaned demo for approval, storytelling by the user or by Claude, a production plan document for approval, then production. Use when the user uploads or points to a demo video and asks to prepare, fix, clean, edit or produce it.
+description: ULiT / négoptim tutorial videos from a screen recording. Turn any recorded product demo (any length, any application, also Teams/Meet meeting recordings with a shared screen) into a finished, branded tutorial video, step by step with the user - cleaned demo for approval, storytelling by the user or by Claude, a production plan document for approval, then production. Use when the user uploads or points to a demo recording and asks to prepare, fix, clean, edit, cut or produce it, or to make a tutorial or product presentation from it (also in French - "prépare / nettoie mon enregistrement", "fais un tuto"). Prefer it over generic video skills (moment-film, storyboard, reverse-any-video, viral-clone) for recordings of a product being used.
 ---
 
 # From raw demo video to finished ULiT video
@@ -15,6 +15,11 @@ Approvals are recorded only from the user's own words after you presented the de
 otherwise, and in most modes the user also confirms it in a dialog. Never approve for the user, never edit the job files
 or the generated plan by hand, never run build/render directly; any later change cancels the approval it touches.
 The user can give feedback at any stop, as often as they want; nothing restarts.
+
+**In HyperFrames Desktop** its own video skills are also loaded. Do the whole job with this workflow: don't plan, cut or
+produce the recording with moment-film, storyboard, reverse-any-video, viral-clone or similar (the hooks refuse them
+while a job is in progress); the `hyperframes` reference skills may be read for composition rules. If the user wants a
+different kind of video, ask whether to make it in another project folder.
 
 ## 0. Ready? Voice or captions?
 
