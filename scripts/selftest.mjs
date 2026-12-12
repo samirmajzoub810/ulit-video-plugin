@@ -123,6 +123,47 @@ try {
 } catch (e) { check('ElevenLabs client', () => { throw e; }); }
 server.close();
 
+// Adaptive edit. Phase 1: the length follows from the content (no target, real speed, reasons); phase 2: fitting to a
+// duration speeds up waiting first and never loses a step or a step's narration time.
+const {planCleanup} = await import('./lib/clean.mjs');
+const {fitTimeline} = await import('./lib/fit.mjs');
+const fakeAnalysis = (duration) => ({probe: {duration, width: 1920, height: 1080}, region: {x: 0, y: 0, w: 1920, h: 1080}, productSpans: [[0, duration]], dark: [], events: []});
+const act = (at, kind = 'click', end = at + .4) => ({at, end, kind, importance: {typing: 3, click: 2, navigation: 1.2}[kind]});
+check('phase 1: a well-paced recording passes through untouched', () => {
+  const c = planCleanup(fakeAnalysis(60), {}, Array.from({length: 30}, (_, i) => act(1 + i * 2)));
+  if (c.diagnosis.verdict !== 'already clean' || c.removed.length || c.spans.length !== 1 || c.spans[0].speed !== 1 || Math.abs(c.duration - 60) > .01)
+    throw new Error(JSON.stringify({verdict: c.diagnosis.verdict, removed: c.removed, spans: c.spans}));
+});
+check('phase 1: the long still stretch is cut, with its reason, at real speed', () => {
+  const events = [...Array.from({length: 10}, (_, i) => act(1 + i * 2)), ...Array.from({length: 10}, (_, i) => act(36 + i * 2))];
+  const c = planCleanup(fakeAnalysis(60), {}, events);
+  const cut = c.removed.filter((r) => r.reason === 'long wait or still screen');
+  if (cut.length !== 1 || cut[0].from < 19 || cut[0].to > 36 || c.spans.some((s) => s.speed !== 1)) throw new Error(JSON.stringify(c.removed));
+});
+const fitBase = (() => {
+  const events = [act(2), act(5), act(8, 'typing', 14), act(20), act(23), act(26), act(29), act(32), act(35), act(70), act(73), act(76), act(79)];
+  const spans = [{in: 0, out: 82, speed: 1, at: 0}];
+  return {spans, region: {x: 0, y: 0, w: 1920, h: 1080}, duration: 82, actions: events.map((e) => ({...e, source: e.at, sourceEnd: e.end}))};
+})();
+const fitSteps = [{source: 8, need: 4}, {source: 20, need: 3}, {source: 70, need: 5}];
+check('phase 2: a demo that fits is not changed; a tighter target speeds up waiting first', () => {
+  const same = fitTimeline(fitBase, {budget: 120, steps: fitSteps});
+  if (!same.fit.unchanged || Math.abs(same.duration - 82) > .05) throw new Error('changed a demo that fits');
+  const f = fitTimeline(fitBase, {budget: 60, steps: fitSteps});
+  if (!f.fit.fits || f.fit.changes.typing !== 1 || f.fit.changes.waiting <= 1) throw new Error(JSON.stringify(f.fit));
+});
+check('phase 2: an impossible target keeps every step and its narration, and reports the minimum', () => {
+  const f = fitTimeline(fitBase, {budget: 10, steps: fitSteps});
+  const map = (t) => { const s = f.spans.find((x) => t >= x.in && t <= x.out); return s ? s.at + (t - s.in) / s.speed : null; };
+  if (f.fit.fits || !(f.fit.minimum > 10) || f.fit.changes.typing > 1.25 || f.fit.changes.actions > 1.5) throw new Error(JSON.stringify(f.fit));
+  const ord = [...fitSteps, {source: 82}];
+  for (let i = 0; i < fitSteps.length; i++) {
+    const a = map(fitSteps[i].source), b = map(ord[i + 1].source) ?? f.duration;
+    if (a === null || b - a + .05 < fitSteps[i].need) throw new Error('step ' + i + ' lost or rushed');
+  }
+  if (!f.fit.changes.shortenedWaits) throw new Error('the long wait (38–67 s) was fast-forwarded instead of shortened');
+});
+
 // Workflow hooks: approvals need the user's own words after the deliverable was presented; job state is protected.
 const {looksLikeApproval} = await import('./lib/workflow.mjs');
 check('approval reading: clear replies yes, feedback and instructions no', () => {

@@ -11,6 +11,8 @@ import { direct, directSteps, maxScaleFor, segmentKeys } from './director.mjs';
 import { loadFocus } from './focus.mjs';
 import { speechAround } from './actions.mjs';
 import { loadWords } from './analyze.mjs';
+import { fitTimeline, toSource, toTimeline } from './fit.mjs';
+import { renderTimeline } from './clean.mjs';
 
 const WORDS_PER_SECOND = 2.6;
 const estimate = (text) => text.trim().split(/\s+/).length / WORDS_PER_SECOND + .3;
@@ -18,9 +20,10 @@ const ROLES = ['context', 'problem', 'stakes', 'solution', 'bridge'];
 
 // Steps and chapters may be anchored to original-video times (`source`, seconds or "mm:ss"): they are converted to the
 // current cleaned timeline and steps snap to the nearest important action, so cleanup changes never break the story.
+export const parseTime = (v) => typeof v === 'number' ? v : String(v).split(':').map(Number).reduce((t, p) => t * 60 + p, 0);
 export function normalize(draft, cleanup) {
   const d = JSON.parse(JSON.stringify(draft));
-  const parse = (v) => typeof v === 'number' ? v : String(v).split(':').map(Number).reduce((t, p) => t * 60 + p, 0);
+  const parse = parseTime;
   const toCleaned = (t) => {
     const s = cleanup.spans.find((x) => t >= x.in && t <= x.out) ?? cleanup.spans.find((x) => x.in >= t);
     return s ? +(s.at + (Math.max(t, s.in) - s.in) / s.speed).toFixed(2) : cleanup.duration;
@@ -159,11 +162,13 @@ async function recordNarration(job, draft, plan, log) {
   log(`Narration: ${takes.length} ElevenLabs lines (voice ${voice}).`);
 }
 
-export function buildPlan(job, draftIn, cleanup) {
+// cleanup: the timeline the demo is built from — the phase-1 cleanup, or the fitted timeline of phase 2 (lib/fit.mjs),
+// whose video (fitted.mp4) exists only at production. Until then its length comes from the timeline itself.
+export function buildPlan(job, draftIn, cleanup, {video} = {}) {
   const draft = normalize(draftIn, cleanup);
   const plan = JSON.parse(JSON.stringify(draft));
-  const cleaned = join(job.dir, 'cleaned.mp4');
-  const info = probe(cleaned);
+  const media = probe(join(job.dir, 'cleaned.mp4'));
+  const info = {...media, duration: video && existsSync(video) ? probe(video).duration : cleanup.base ? cleanup.duration : media.duration};
   plan.sourceDuration = info.duration;
   plan.sourceAspect = info.width / info.height;
   plan.replace = true;
@@ -172,6 +177,11 @@ export function buildPlan(job, draftIn, cleanup) {
   last.out = Math.min(last.out, +info.duration.toFixed(3));
   // Steps take their moment, element box and emphasis from the verified focus layer (focus.json).
   const focus = loadFocus(job.dir);
+  // Focus was checked on the cleaned demo: move its times onto a fitted timeline through the original-video seconds.
+  if (cleanup.base) {
+    const move = (t) => toTimeline(cleanup, toSource({spans: cleanup.base.spans}, t));
+    focus.steps = focus.steps.map((f) => ({...f, at: move(f.at), stepAt: move(f.stepAt)}));
+  }
   const byLabel = (st) => focus.steps.find((f) => f.label === st.label && Math.abs(f.stepAt - st.at) < 3);
   const focusSteps = [];
   for (const st of plan.steps ?? []) {
@@ -225,8 +235,32 @@ export function quality(job, draftIn, cleanup) {
   return {issues, notes};
 }
 
-export async function produce(job, draft, cleanup, {log = console.log, draftQuality = false} = {}) {
-  const {plan, shots} = buildPlan(job, draft, cleanup);
+// Phase 2: the demo fitted to the film duration the user asked for (job.targetDuration, seconds; none = natural length).
+// Opening and ending keep their planned length; each step keeps the time its narration or caption needs.
+export function fitFor(job, draftIn, cleanup) {
+  if (!job.targetDuration) return {timeline: cleanup, fit: null};
+  const est = (scene) => scene ? compileScene(withEstimates(scene), {id: 'x', start: 0, assetName: (x) => x}).length / 30 : 0;
+  const opening = est(draftIn.story), ending = est(draftIn.outro);
+  const captions = (job.narration ?? 'none') === 'none';
+  // The same anchor as the builder: a step snaps to its nearest important action within 2.5 s (see normalize).
+  const anchor = (src) => cleanup.actions.filter((a) => a.importance >= 2 && Math.abs(a.source - src) <= 2.5)
+    .sort((a, b) => Math.abs(a.source - src) - Math.abs(b.source - src))[0]?.source ?? src;
+  const steps = (draftIn.steps ?? []).filter((st) => st.source !== undefined).map((st) => ({source: anchor(parseTime(st.source)),
+    need: st.voice?.text ? (captions ? readingTime(st.voice.text) : estimate(st.voice.text)) : 1.5}));
+  const timeline = fitTimeline(cleanup, {budget: job.targetDuration - opening - ending, steps});
+  return {timeline, fit: {...timeline.fit, target: job.targetDuration, opening: +opening.toFixed(1), ending: +ending.toFixed(1)}};
+}
+
+export async function produce(job, draft, phase1, {log = console.log, draftQuality = false} = {}) {
+  const {timeline: cleanup, fit} = fitFor(job, draft, phase1);
+  let video = join(job.dir, 'cleaned.mp4');
+  if (fit && !fit.unchanged) {
+    video = join(job.dir, 'fitted.mp4');
+    log(`Fitting the demo to the ${clock(fit.target)} film: ${clock(fit.natural)} → ${clock(fit.fitted)} (rendered from the original recording)...`);
+    cleanup.duration = +renderTimeline(job, cleanup, video, log).duration.toFixed(2);
+    writeFileSync(join(job.dir, 'fitted.json'), JSON.stringify(cleanup, null, 1));
+  }
+  const {plan, shots} = buildPlan(job, draft, cleanup, {video});
   log(`Camera: ${shots.length} zooms on verified elements.`);
   await recordNarration(job, draft, plan, log);
   writeFileSync(join(job.dir, 'plan.json'), JSON.stringify(plan, null, 1));
@@ -236,7 +270,7 @@ export async function produce(job, draft, cleanup, {log = console.log, draftQual
     if (r.status !== 0) throw new Error('Step failed: ' + args.join(' '));
   };
   log('Building the HyperFrames project...');
-  node([join(pluginRoot, 'scripts', 'build.mjs'), join(job.dir, 'plan.json'), join(job.dir, 'cleaned.mp4'), project]);
+  node([join(pluginRoot, 'scripts', 'build.mjs'), join(job.dir, 'plan.json'), video, project]);
   const out = join(job.dir, draftQuality ? 'draft.mp4' : 'final.mp4');
   log('Rendering...');
   node([join(pluginRoot, 'scripts', 'render.mjs'), project, out, ...(draftQuality ? ['--draft'] : [])]);

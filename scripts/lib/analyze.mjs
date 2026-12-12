@@ -16,8 +16,16 @@ export async function analyze(job, {transcript = true, log = console.log} = {}) 
 
   // Pass 1 (1 frame/s): find the light product rectangle in every frame.
   const W = 384, H = Math.round(384 * info.height / info.width / 2) * 2;
-  const rects = [];
-  await grayFrames(source, {fps: 1, width: W, height: H}, (frame) => rects.push(brightRect(frame, W, H)));
+  const rects = [], grids = [];
+  const GX = 24, GY = 14;
+  await grayFrames(source, {fps: 1, width: W, height: H}, (frame) => {
+    rects.push(brightRect(frame, W, H));
+    // A coarse brightness map of the frame: the product's layout, used below to recognise it when dimmed.
+    const g = new Float32Array(GX * GY), n = new Float32Array(GX * GY);
+    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) { const c = Math.min(GY - 1, Math.floor(y * GY / H)) * GX + Math.min(GX - 1, Math.floor(x * GX / W)); g[c] += frame[y * W + x]; n[c]++; }
+    for (let c = 0; c < g.length; c++) g[c] /= n[c] || 1;
+    grids.push(g);
+  });
   const showing = rects.map((r) => !!r && r.area >= .18);
   let productSpans = spans(showing, 1, 25, 8);
   const good = rects.filter((r, i) => r && showing[i]);
@@ -34,6 +42,31 @@ export async function analyze(job, {transcript = true, log = console.log} = {}) 
     region = {x: even(x0 * k), y: even(y0 * k), w: even((x1 - x0) * k), h: even((y1 - y0) * k)};
     if (region.w > info.width * .96 && region.h > info.height * .9) region = {x: 0, y: 0, w: info.width, h: info.height};
     region.note = region.w === info.width ? 'The product fills the frame.' : 'Cropped to the product area (meeting chrome and camera tiles removed).';
+  }
+  // Dimmed product (a modal dialog's backdrop, a fade, a darker theme moment): not bright enough for the rectangle test,
+  // but it keeps the product's layout. Frames whose brightness map inside the product area correlates with the product's
+  // usual look count as showing it; a camera view, a desktop or another window has another layout.
+  if (good.length) {
+    const k = W / info.width;
+    const cells = [];
+    for (let c = 0; c < GX * GY; c++) {
+      const cx = ((c % GX) + .5) * W / GX, cy = (Math.floor(c / GX) + .5) * H / GY;
+      if (cx >= region.x * k && cx <= (region.x + region.w) * k && cy >= region.y * k && cy <= (region.y + region.h) * k) cells.push(c);
+    }
+    const shownIdx = showing.map((s, i) => s ? i : -1).filter((i) => i >= 0);
+    const sample = shownIdx.filter((_, j) => j % Math.max(1, Math.floor(shownIdx.length / 300)) === 0);
+    const ref = cells.map((c) => percentile(sample.map((i) => grids[i][c]), .5));
+    const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+    const corr = (a, b) => { const ma = mean(a), mb = mean(b); let n = 0, da = 0, db = 0;
+      for (let i = 0; i < a.length; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; }
+      return da && db ? n / Math.sqrt(da * db) : 0; };
+    let recovered = 0;
+    showing.forEach((s, i) => {
+      if (s || !cells.length) return;
+      const v = cells.map((c) => grids[i][c]);
+      if (mean(v) >= mean(ref) * .3 && corr(v, ref) >= .55) { showing[i] = true; recovered++; }
+    });
+    if (recovered) { productSpans = spans(showing, 1, 25, 8); log(`Dimmed product moments (dialogs, fades): ${recovered} s recognised as product.`); }
   }
   const shown = productSpans.reduce((n, [a, b]) => n + b - a, 0);
   log(`Product on screen: ${productSpans.length} span(s), ${clock(shown)} in total. ${region.note}`);

@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // One entry point for the business workflow, with approval gates that cannot be skipped:
-//   start → analyze → clean → [user approves cleaned demo] → story choice → plan → [user approves plan] → produce
+//   start → analyze → clean → [user approves cleaned demo] → story choice + film duration → plan → [user approves plan] → produce
+// Phase 1 (clean) removes only what is not worth watching: its length follows from the content. Phase 2 fits the demo
+// to the duration the user asks for (lib/fit.mjs), shown in the production plan before anything is produced.
 // Approvals need the user's own words (recorded by the plugin's hooks) after the deliverable was presented.
 // Usage: node ulit.mjs <command> [options]   (run `node ulit.mjs help`)
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { analyze } from './lib/analyze.mjs';
 import { planCleanup, renderCleanup } from './lib/clean.mjs';
-import { overview, produce, hashFile, actionList, quality, normalize, voiceLines } from './lib/produce.mjs';
+import { overview, produce, hashFile, actionList, quality, normalize, voiceLines, fitFor } from './lib/produce.mjs';
 import { spawnSync } from 'node:child_process';
 import { proposeFocus, proofSheets, setPoint, verify, loadFocus } from './lib/focus.mjs';
 import { clock, parseRange } from './lib/vision.mjs';
@@ -18,7 +20,7 @@ import { writePlan, USER_TEMPLATE } from './lib/plan.mjs';
 
 // The command is the first word that is not an option or an option's value (options may come first).
 const argv = process.argv.slice(2);
-const VALUED = new Set(['--narration', '--set', '--verify', '--emphasis', '--job', '--focus', '--target', '--restore', '--remove', '--by', '--note', '--copy-to']);
+const VALUED = new Set(['--narration', '--set', '--verify', '--emphasis', '--job', '--focus', '--duration', '--restore', '--remove', '--by', '--note', '--copy-to']);
 const commandIndex = argv.findIndex((v, i) => !v.startsWith('--') && !VALUED.has(argv[i - 1]));
 const command = commandIndex >= 0 ? argv[commandIndex] : undefined;
 const rest = argv.filter((_, i) => i !== commandIndex);
@@ -44,6 +46,22 @@ function save(job, stage) {
   console.log('\nStage: ' + job.stage + '\nNext: ' + NEXT[job.stage]);
 }
 function fail(message) { console.error('\n✗ ' + message); process.exit(1); }
+// "2:30", "150", "2 min", "natural" (= no target: the film keeps the length of its content).
+function parseDuration(v) {
+  const t = String(v ?? '').trim().toLowerCase();
+  if (!t) return undefined;
+  if (/^(natural|none|auto|free)$/.test(t)) return null;
+  const m = /^(\d+(?:\.\d+)?)\s*(m|min|minutes?)$/.exec(t);
+  const s = m ? Number(m[1]) * 60 : /^\d+(:\d{1,2}){0,2}$/.test(t) ? t.split(':').map(Number).reduce((a, p) => a * 60 + p, 0) : NaN;
+  if (!(s >= 10)) fail('Give the film duration as 2:30, 150 (seconds), "3 min" or "natural".');
+  return s;
+}
+function setDuration(job, value) {
+  const target = parseDuration(value);
+  if (target === undefined) return;
+  job.targetDuration = target;
+  console.log('Film duration: ' + (target ? 'about ' + clock(target) + ' (the demo is fitted to it in the production plan)' : 'natural (the length of the content)'));
+}
 function gate(job, name, file) {
   const approval = job.approvals?.[name];
   if (!approval) fail(`The ${name === 'cleanup' ? 'cleaned demo' : 'story'} has not been approved by the user yet. Show it to them and run "approve ${name}" only after they agree.`);
@@ -85,7 +103,6 @@ switch (command) {
     if (command === 'adjust' && !previous) fail('Run clean first.');
     const options = previous ? {...previous.options, focus: previous.focus} : {};
     if (flags('focus').length) options.focus = flags('focus').map(parseRange);
-    if (flag('target')) options.target = Number(flag('target'));
     options.restore = [...(options.restore ?? []), ...flags('restore').map(parseRange)];
     options.remove = [...(options.remove ?? []), ...flags('remove').map(parseRange)];
     const focus = options.focus?.length ? options.focus : analysis.productSpans;
@@ -99,7 +116,10 @@ switch (command) {
     }
     const cleanup = renderCleanup(job, planCleanup(analysis, options, fine.events));
     delete job.approvals.cleanup; delete job.approvals.story;
-    console.log(`Cleaned demo: ${clock(cleanup.sourceDuration)} → ${clock(cleanup.duration)} (${cleanup.spans.length} moments). Files: cleaned.mp4, cleaned-sheet.png, cleanup.md`);
+    const d = cleanup.diagnosis;
+    console.log(`Cleaned demo: ${clock(cleanup.sourceDuration)} → ${clock(cleanup.duration)} (${cleanup.spans.length} part(s), all at real speed). ` +
+      `Diagnosis: ${d.verdict}${d.cropped ? ', framed on the product' : ''}; removed ${clock(d.removedInside)} of pauses/blank screens inside the workflow and ${clock(d.removedOutside)} outside it. ` +
+      'Files: cleaned.mp4, cleaned-sheet.png, cleanup.md (every removal with its reason)');
     save(job, 'cleanup-review');
     break;
   }
@@ -131,6 +151,7 @@ switch (command) {
     const mode = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
     if (!['claude', 'user'].includes(mode)) fail('Use: story-mode claude | story-mode user');
     job.storyMode = mode;
+    setDuration(job, flag('duration'));
     const dir = storytellingDir(job.dir);
     mkdirSync(dir, {recursive: true});
     if (mode === 'user' && !existsSync(join(dir, 'my-story.md'))) writeFileSync(join(dir, 'my-story.md'), USER_TEMPLATE);
@@ -145,12 +166,18 @@ switch (command) {
     if (!['plan-draft', 'plan-review', 'plan-approved', 'done'].includes(job.stage)) fail('Ask the user first how the storytelling should be made: story-mode claude | story-mode user.');
     const {draft} = story(job);
     const cleanup = JSON.parse(readFileSync(join(job.dir, 'cleanup.json'), 'utf8'));
-    const q = quality(job, draft, cleanup);
+    const fitted = fitFor(job, draft, cleanup);
+    const q = quality(job, draft, fitted.timeline);
     if (q.issues.length) fail('Fix these before showing the plan to the user:\n- ' + q.issues.join('\n- ') + '\n' + q.notes.join('\n'));
     if (!draft.concept) fail('story.json needs a "concept": two or three sentences describing the storytelling idea for the user.');
     job.planStartedAt ??= new Date().toISOString();
-    const r = writePlan(job, draft, cleanup);
+    const r = writePlan(job, draft, cleanup, fitted.fit && fitted);
     console.log(`Production plan (version ${r.version}, about ${clock(r.total)}): ${r.file}\n` + q.notes.join('\n'));
+    if (fitted.fit) {
+      const f = fitted.fit;
+      console.log(`Duration: target ${clock(f.target)} = opening ${clock(f.opening)} + demo ${clock(f.budget)} + ending ${clock(f.ending)}. ` +
+        `Demo ${clock(f.natural)} → ${clock(f.fitted)}${f.fits ? '' : ` — the target cannot be reached without losing steps (shortest demo ${clock(f.minimum)}): the plan lists the options for the user`}.`);
+    }
     delete job.approvals.story;
     job.stage = 'plan-draft';
     save(job, 'plan-review');
@@ -212,6 +239,17 @@ switch (command) {
     } else save(job);
     break;
   }
+  case 'duration': {
+    // The film's target duration (phase 2): asked at the story stop; it changes the plan, so it cancels the plan approval.
+    const job = load();
+    gate(job, 'cleanup', join(job.dir, 'cleanup.json'));
+    const value = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
+    if (!value) fail('Use: duration 2:30 | duration 150 | duration "3 min" | duration natural');
+    setDuration(job, value);
+    if (job.approvals.story) { delete job.approvals.story; console.log('The production plan must be shown again with the new duration (run plan).'); }
+    save(job, ['plan-review', 'plan-approved', 'done'].includes(job.stage) ? 'plan-draft' : undefined);
+    break;
+  }
   case 'narration': {
     // Voice or captions only; a production setting, so it does not change the approved story.
     const job = load();
@@ -256,7 +294,7 @@ Until then the video can be made with captions only: ulit.mjs narration none`);
   }
   case 'status': {
     const job = load();
-    console.log(`Video: ${job.source}\nNarration: ${job.narration ?? 'none'}\nStoryteller: ${job.storyMode ?? 'not chosen'}\nStage: ${job.stage}${STAGES[job.stage]?.waiting ? ' (waiting for ' + STAGES[job.stage].waiting + ')' : ''}\nPlan: ${join(storytellingDir(job.dir), 'production-plan.md')}\nApprovals: ${Object.entries(job.approvals).map(([k, v]) => k + ' (' + v.at.slice(0, 16) + ', ' + v.by + ')').join(', ') || 'none'}\nNext: ${NEXT[job.stage] ?? 'analyze'}`);
+    console.log(`Video: ${job.source}\nNarration: ${job.narration ?? 'none'}\nStoryteller: ${job.storyMode ?? 'not chosen'}\nFilm duration: ${job.targetDuration ? clock(job.targetDuration) : job.targetDuration === null ? 'natural' : 'not asked yet'}\nStage: ${job.stage}${STAGES[job.stage]?.waiting ? ' (waiting for ' + STAGES[job.stage].waiting + ')' : ''}\nPlan: ${join(storytellingDir(job.dir), 'production-plan.md')}\nApprovals: ${Object.entries(job.approvals).map(([k, v]) => k + ' (' + v.at.slice(0, 16) + ', ' + v.by + ')').join(', ') || 'none'}\nNext: ${NEXT[job.stage] ?? 'analyze'}`);
     break;
   }
   default:
@@ -266,13 +304,14 @@ Until then the video can be made with captions only: ulit.mjs narration none`);
   voice-status                   is Claude Code connected to ElevenLabs (MCP) or is an API key set?
   voice-lines                    the narration lines to generate with ElevenLabs (after story approval)
   analyze [--no-transcript]      find the product area, actions and topics (any length)
-  clean [--focus 30:10-43:40] [--target 210]   build cleaned.mp4 for the user to review
+  clean [--focus 30:10-43:40]    phase 1: cleaned.mp4 at real speed; only pauses, blank screens and off-workflow parts go
   adjust --restore a-b --remove a-b             apply the user's cleanup feedback
   approve cleanup|story          record the user's approval (refused unless the user approved in their own words after it was presented)
   actions                        list the important actions of the cleaned demo (for step labels)
   focus [--set n=x,y[,zoom|ring|none]] [--verify all|1,2] [--redo]   the exact element of each step + proof sheets
   qa                             automatic checks of camera, explanations, narration and story order
-  story-mode claude|user         after cleanup approval: who writes the storytelling (user → storytelling/my-story.md template)
+  story-mode claude|user [--duration 2:30|natural]   after cleanup approval: who writes the storytelling, and the film duration
+  duration 2:30|150|"3 min"|natural   phase 2: the film's target duration (the demo is fitted to it in the plan)
   plan                           write storytelling/production-plan.md (needs passing qa; keeps earlier versions)
   produce [--draft]              narration, build and render (needs both approvals)
   status                         where the job is and what comes next`);

@@ -9,9 +9,13 @@ Commands (`bash "${CLAUDE_PLUGIN_ROOT}/bin/ulit" <command>`):
 - `analyze` crops to the product (meeting borders, camera tiles and letterboxing go), finds when the product is on screen,
   detects actions, transcribes the recording's own audio and writes `topics.md` (minute by minute: product shown, number
   of actions, what was said) and `overview-sheet.png`.
-- `clean --focus <start-end> [--focus ...] [--target seconds]` keeps the action moments of the chosen ranges and plays typing at
-  ≤ 1.25×, other actions at ≤ 1.6× and mouse travel or waiting at 2.5–4×. Blank or paused screen-share moments are cut.
-  It writes `cleaned.mp4`, `cleaned-sheet.png` and `cleanup.md` (original ↔ cleaned times).
+- `clean [--focus <start-end> ...]` is phase 1, adaptive: it first diagnoses the recording, then removes only what
+  is not worth watching — screens that stay still longer than the pace rule allows (3 s, except the reading moment after
+  a result), loading and waiting, blank or paused screen share, parts without the product or outside the focus. Every
+  action plays at real speed; there is no target duration. A recording that already follows the pace rule is kept whole
+  (verdict "already clean"; an untouched full-frame H.264 MP4 is not even re-encoded). It writes `cleaned.mp4`,
+  `cleaned-sheet.png` and `cleanup.md` (diagnosis, every removal with its reason, original ↔ cleaned times).
+- The film's duration is phase 2 (`duration`, asked at stop 2): the demo is fitted in the production plan, never here.
 - `adjust --restore a-b --remove a-b` applies feedback with times of the original video.
 
 Choosing the focus:
@@ -19,7 +23,8 @@ Choosing the focus:
 - Leave out setup detours, repeated attempts, errors the presenter apologises for, and other windows.
 - Read `topics.md` and look at one contact sheet; do not watch frame by frame. Check `cleaned-sheet.png` for anything
   off-topic (another website, a black screen, a personal window) and remove it with `adjust`.
-- If the cleaned demo is more than ~20 % longer than the target, propose to the user which part to drop instead of forcing speed.
+- Use `--focus` only to leave out what is off-topic (another workflow, a detour). Do not use it to shorten a demo
+  that is on-topic: shortening is phase 2, where essential steps are protected.
 
 Recording advice for business users (share it when a recording is too soft or crowded): record the full screen at 1080p
 or higher (a shared screen inside a meeting window loses detail and limits zoom); close notifications; use a clear demo

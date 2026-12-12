@@ -6,11 +6,16 @@ Claude Code.
 You give Claude a recording of any length (a screen recording, or a Teams/Meet meeting with a shared screen). Claude then
 guides you through three stops where you decide:
 
-1. **Cleaned demo.** Claude crops to the product, cuts pauses, waiting, other windows and black screens, keeps the real
-   actions and speeds up mouse travel. *Stop 1: you watch it and ask for changes or approve.*
-2. **Storytelling.** *Stop 2: you choose* to write it yourself (a template is created) or to let Claude write it from the
-   video. Claude writes the complete **production plan** in `storytelling/production-plan.md`: concept, business context,
-   problem, solution, demo chapters, narration, on-screen explanations, animations and durations.
+1. **Cleaned demo.** Claude first diagnoses the recording, then removes only what isn't worth watching: long pauses,
+   loading, black screens, the meeting window or desktop around the product, parts outside the workflow. Every action
+   stays at real speed and the length follows from the content: a clean 10-minute recording stays 10 minutes, one with
+   3 minutes of real action becomes about 3. `cleanup.md` lists every removal with its reason.
+   *Stop 1: you watch it and ask for changes or approve.*
+2. **Storytelling and duration.** *Stop 2: you choose* to write it yourself (a template is created) or to let Claude
+   write it from the video, and **how long the final video should be** (or its natural length). To reach the duration,
+   waiting is sped up first, then clicks and typing slightly; demo steps are never removed. If the duration is too short
+   to keep every step, the plan says so and you choose (accept the shortest length, a shorter opening, or leave a chapter out). Claude writes the complete **production plan** in `storytelling/production-plan.md`: concept, business context,
+   problem, solution, demo chapters, narration, on-screen explanations, animations and the time budget.
    *Stop 3: you discuss it* ("change the intro", "add a scenario", "remove that part") until you approve. Every version is kept.
 3. **Video.** Claude produces the MP4, with a voice (ElevenLabs, optional) or with captions only. The result has an
    animated opening in the ULiT / négoptim style, zooms only on typing, rings on the exact buttons and fields, chapter
@@ -92,7 +97,7 @@ your ElevenLabs plan.
 
    > Prepare this demo video for a tutorial: my-recording.mp4
 
-4. Answer Claude's questions: voice or captions, then your feedback at each stop. Reply in your own words, for example
+4. Answer Claude's questions: voice or captions, the final video's length, then your feedback at each stop. Reply in your own words, for example
    "remove the part around 2:10", "start with the problem our buyers have", or "approved". When you approve, Claude Code
    may show a confirmation dialog: accept it.
 
@@ -150,7 +155,7 @@ Update the plugin later with `claude plugin marketplace update ulit`, then `clau
 
 ```text
 git clone https://github.com/samirmajzoub810/ulit-video-plugin.git && cd ulit-video-plugin
-bash bin/ulit selftest     # 18 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
+bash bin/ulit selftest     # 22 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
 bash bin/ulit setup        # tool check
 bash bin/ulit help         # workflow commands
 claude --plugin-dir .      # try local changes without installing

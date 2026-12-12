@@ -81,7 +81,7 @@ export const ffmpeg = (args, options) => run(tools().ffmpeg, ['-hide_banner', '-
 export const hyperframes = (args, options) => { const h = tools().hyperframes; return run(h.command, [...h.args, ...args], options); };
 
 export function probe(file) {
-  const out = JSON.parse(run(tools().ffprobe, ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height,r_frame_rate',
+  const out = JSON.parse(run(tools().ffprobe, ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,r_frame_rate',
     '-of', 'json', file]));
   const video = out.streams.find((s) => s.codec_type === 'video');
   if (!video) {
@@ -89,7 +89,7 @@ export function probe(file) {
     throw new Error('No video stream in ' + file);
   }
   const [n, d] = video.r_frame_rate.split('/').map(Number);
-  return {duration: Number(out.format.duration), width: video.width, height: video.height, fps: n / (d || 1),
+  return {duration: Number(out.format.duration), width: video.width, height: video.height, fps: n / (d || 1), codec: video.codec_name,
     hasAudio: out.streams.some((s) => s.codec_type === 'audio')};
 }
 

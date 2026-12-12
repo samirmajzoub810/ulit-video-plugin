@@ -73,13 +73,39 @@ function sceneSection(scene, {withRoles}) {
   }).join('\n');
 }
 
-export function writePlan(job, draft, cleanup) {
+// The time budget (phase 2): what the target duration means for each part, what is sped up or shortened, and — when
+// the target is below what the demo needs — the honest minimum and the user's options. Nothing essential is cut.
+function durationSection(fitted, draft, cleanup) {
+  if (!fitted?.fit) return `## Duration\n\nNo target duration: the film keeps the natural length of its content (demo ${clock(cleanup.duration)}, every action at real speed).\n\n`;
+  const f = fitted.fit, c = f.changes;
+  const changes = [
+    c.waiting > 1 && `waiting and mouse travel play up to ${c.waiting}× faster`,
+    c.shortenedWaits && `${c.shortenedWaits} long wait(s) shortened to a glimpse (${clock(c.shortenedSeconds)} in total)`,
+    c.actions > 1 && `clicks and page changes play up to ${c.actions}× faster`,
+    c.typing > 1 && `typing plays up to ${c.typing}× faster (still readable)`,
+  ].filter(Boolean);
+  const total = f.opening + fitted.duration + f.ending;
+  let md = `## Duration\n\n**Target: ${clock(f.target)}.** Budget: opening ${clock(f.opening)} + demo ${clock(Math.max(0, f.budget))} + ending ${clock(f.ending)}.\n\n` +
+    `| | Demo |\n|---|---|\n| Cleaned demo (real speed) | ${clock(f.natural)} |\n| Planned demo | ${clock(fitted.duration)} |\n| Shortest possible without losing a step | ${clock(f.minimum)} |\n\n`;
+  md += f.unchanged ? (f.natural < f.budget - 2 ? `The demo fits without any change. The film is ${clock(total)}, shorter than the target: nothing is padded.\n\n` : 'The demo fits without any change.\n\n')
+    : `To fit: ${changes.join('; ')}. Every step and every action shown in the plan is kept${f.locked ? '; stretches where a step is explained keep the time their narration needs' : ''}.\n\n`;
+  if (!f.fits) {
+    const chapters = [...(draft.chapters ?? [])];
+    md += `**The target cannot be reached without removing demo steps.** With every step kept, the shortest film is about ${clock(f.opening + f.minimum + f.ending)}. You decide:\n\n` +
+      `1. Accept about ${clock(f.opening + f.minimum + f.ending)}.\n2. Shorten the opening (now ${clock(f.opening)}).\n` +
+      (chapters.length > 1 ? `3. Leave out a chapter: ${chapters.map((ch) => '"' + ch.title + '"').join(', ')}.\n` : '') + '\n';
+  }
+  return md;
+}
+
+export function writePlan(job, draft, cleanup, fitted) {
   const dir = storytellingDir(job.dir);
   mkdirSync(join(dir, 'versions'), {recursive: true});
   const est = (s) => s && {...s, beats: s.beats.map((b) => b.voice ? {...b, voice: {text: b.voice.text}} : b)};
   const story = compileScene(est(draft.story), {id: 'story', start: 0, assetName: (x) => x});
   const outro = draft.outro ? compileScene(est(draft.outro), {id: 'outro', start: 0, assetName: (x) => x}) : {length: 0};
-  const total = story.length / 30 + cleanup.duration + outro.length / 30;
+  const demoLength = fitted?.duration ?? cleanup.duration;
+  const total = story.length / 30 + demoLength + outro.length / 30;
   const focus = loadFocus(job.dir);
   const chapters = [...(draft.chapters ?? [])].sort((a, b) => a.at - b.at);
   const steps = [...(draft.steps ?? [])].sort((a, b) => a.at - b.at);
@@ -113,20 +139,20 @@ export function writePlan(job, draft, cleanup) {
 ${draft.concept ? `**Storytelling concept:** ${draft.concept}\n\n` : ''}${draft.audience ? `**Audience:** ${draft.audience}\n\n` : ''}| Part | Duration |
 |---|---|
 | Opening (story) | ${clock(story.length / 30)} |
-| Product demo | ${clock(cleanup.duration)} |
+| Product demo | ${clock(demoLength)} |
 | Ending | ${clock(outro.length / 30)} |
 | **Final video** | **${clock(total)}** |
 
 **Narration:** ${narrated ? `voice (ElevenLabs "${draft.voice ?? 'Daniel'}"), about ${allLines.join(' ').length} characters` : 'captions only (no voice); every line below appears as an on-screen caption'}.
 **Format:** 1920×1080, 30 fps, light ULiT / négoptim style.
 
-## 2. Opening: business context, problem, solution
+${durationSection(fitted, draft, cleanup)}## 2. Opening: business context, problem, solution
 
 ${sceneSection(draft.story, {withRoles: true})}
 
 ## 3. Demo, chapter by chapter
 
-The real recording (cleaned, ${clock(cleanup.duration)}) in a framed screen. Explanations appear beside each action;
+The real recording (cleaned, ${clock(demoLength)}) in a framed screen. Explanations appear beside each action;
 the camera stays wide unless a step needs a zoom (typing, small text).
 
 ${demo}

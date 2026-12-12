@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.0 — adaptive two-phase editing
+- **Phase 1 (cleanup) is diagnosed and minimal.** No target duration and no speed changes: only screens that stay
+  still longer than the pace rule (3 s, except the reading moment after a result), loading and waiting, blank or paused
+  screen share and parts outside the product/workflow are removed, each with its reason in `cleanup.md`. A recording
+  that already follows the rule passes through untouched ("already clean"; an untouched full-frame H.264 MP4 is copied,
+  not re-encoded). Measured: a clean 4:14 demo stays 4:14 (was sped up to 3:00); a 29 s recording stays 29 s (lost
+  its last 3.9 s and was partly played 2.5×); 20 s of inserted pauses are removed exactly; a 54-min Teams meeting → 8:19.
+- **Dimmed product recognised** (modal dialogs, fades, darker headers) by its layout, not only by brightness: on the
+  Teams meeting 247 s were wrongly treated as "no product" before, including the "Envoyer les CGV" dialog.
+- **Phase 2 (duration) at stop 2:** `story-mode … --duration 2:30|natural` / `duration`. The production plan shows the
+  time budget (opening + demo + ending) and fits the demo in priority order: waiting faster, long waits shortened,
+  clicks ≤ 1.5×, typing ≤ 1.25×. Steps are never removed and keep the time their narration needs; when the target is
+  too short the plan gives the honest minimum and the user's options. Production renders `fitted.mp4` from the
+  original recording (step frames verified identical to the source).
+- `clean --target` removed (duration is phase 2). Self-test 18 → 22 checks.
+
 ## 0.9.0 — HyperFrames Desktop
 - Requests to turn a recording into a tutorial (English or French, with a video in the project or named in the message)
   are steered to `ulit-demo-to-video` instead of HyperFrames' own video skills; the same reminder accompanies every message

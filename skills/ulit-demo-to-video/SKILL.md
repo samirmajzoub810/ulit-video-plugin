@@ -38,16 +38,26 @@ Ask once per video: **"Do you want a voice narration, or captions only?"**
 1. `analyze` (any length; crops to the product, skips camera-only parts, detects actions, transcribes the audio).
 2. Read `ulit-job/topics.md` and look at `overview-sheet.png` (one image). Choose **one workflow, end to end, in the
    user's order**; mention other topics in one line.
-3. `clean --focus <start-end> [--focus ...]` (`--target` seconds, default 180). Check `cleaned-sheet.png` for anything
-   off-topic (other windows, black screens) and fix with `adjust`.
-4. **Stop 1:** present `ulit-job/cleaned.mp4`: length (from → to), what it shows, what you left out. Ask them to watch it
+3. `clean --focus <start-end> [--focus ...]` (leave out `--focus` when the whole recording is the workflow). Phase 1 of
+   the edit is adaptive: it removes only pauses longer than the recording's own pace allows, blank screens and parts
+   outside the workflow; every action stays at real speed and the length follows from the content (a clean 10-minute
+   recording stays 10 minutes; one with 3 minutes of real action becomes about 3). There is no target duration here.
+   Check `cleaned-sheet.png` for anything off-topic (other windows, a detour the presenter apologised for) and fix with
+   `adjust`.
+4. **Stop 1:** present `ulit-job/cleaned.mp4` with the diagnosis from `cleanup.md` in plain words ("your recording was
+   already clean: nothing was cut", or "I removed 4 waits (38 s) and the contact page"): length (from → to), what it
+   shows, what was removed and why. Ask them to watch it
    and say what to restore, remove or change. Feedback → `adjust --restore 31:40-32:10 --remove 35:00-35:45` (original
    times, see `cleanup.md`) → present again. When they approve in their words → `approve cleanup`.
 
 ## 2. Storytelling → stop 2 → production plan → stop 3
 
-5. **Stop 2:** ask: **"Do you want to write the storytelling and narration yourself, or should I create it from the
-   video?"** Then `story-mode claude` or `story-mode user`.
+5. **Stop 2:** ask two things: **"Do you want to write the storytelling and narration yourself, or should I create it
+   from the video?"** and **"How long should the final video be?"** (say how long the cleaned demo is; "natural" keeps
+   its length). Then `story-mode claude|user --duration 2:30` (or `--duration natural`; later: `duration 3:00`).
+   Phase 2 fits the demo to the duration in the plan: waiting faster first, then long waits shortened, then clicks and
+   typing slightly faster. It never removes a step or speeds one past its narration. If the target is too short, the
+   plan says so and lists the options; the user chooses. Never drop steps or chapters yourself to reach a time.
    - `user`: `storytelling/my-story.md` is a template for them (context, problem, stakes, solution, demo parts,
      narration, tone). Tell them where it is; when they say it is ready, read it and turn it into the plan below,
      keeping their words and filling only what they left empty (say what you added).
@@ -62,8 +72,9 @@ Ask once per video: **"Do you want a voice narration, or captions only?"**
    at each; correct wrong ones with `focus --set 5=0.30,0.24` (`zoom` only for typing or unreadable text, `ring` for a
    visible control, `none` if not visible), re-check, then `focus --verify all`. Never verify without looking.
 8. `plan` checks quality (`qa`) and writes **`storytelling/production-plan.md`**: summary and durations, concept,
-   opening beat by beat (narration, on-screen text, animations), demo chapter by chapter (explanations, narration,
-   emphasis), ending, full script, visual style, feedback log. Earlier versions stay in `storytelling/versions/`.
+   duration budget (what is sped up or shortened, the shortest possible, options), opening beat by beat (narration,
+   on-screen text, animations), demo chapter by chapter (explanations, narration, emphasis), ending, full script,
+   visual style, feedback log. Earlier versions stay in `storytelling/versions/`.
 9. **Stop 3:** present the plan in plain words (scenario, durations, the opening, the chapters, how narration works) and
    give the file path. Ask for changes or approval. Feedback (new intro, another business scenario, remove a part, other
    wording, a new creative idea) → change `story.json` (and `focus` if steps moved) → `plan` (new version, their words
