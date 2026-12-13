@@ -56,6 +56,15 @@ function parseDuration(v) {
   if (!(s >= 10)) fail('Give the film duration as 2:30, 150 (seconds), "3 min" or "natural".');
   return s;
 }
+// Voice (ElevenLabs) or captions only: asked at stop 2 with the other storytelling choices. Choosing voice is the only
+// moment the ElevenLabs connection is checked (voice-status); audio is generated only after the plan is approved.
+function setNarration(job, mode) {
+  if (mode === undefined) return;
+  if (!['none', 'elevenlabs'].includes(mode)) fail('Narration must be none (captions only) or elevenlabs (voice).');
+  job.narration = mode;
+  console.log('Narration: ' + (mode === 'none' ? 'captions only (no voice); narration lines appear as on-screen captions'
+    : 'ElevenLabs voice. Check the connection now with: voice-status (audio is made only after the plan is approved)'));
+}
 function setDuration(job, value) {
   const target = parseDuration(value);
   if (target === undefined) return;
@@ -83,10 +92,8 @@ switch (command) {
     if (existsSync(jobFile) && !has('new')) fail('A job already exists in ' + jobDir + '. Use --job <folder> for another video, or --new to restart.');
     mkdirSync(jobDir, {recursive: true});
     tools();
-    const narration = flag('narration') ?? 'none';
-    if (!['none', 'elevenlabs'].includes(narration)) fail('--narration must be none or elevenlabs');
-    save({source: resolve(video), created: new Date().toISOString(), approvals: {}, narration, dir: jobDir}, 'started');
-    console.log('Narration: ' + (narration === 'none' ? 'captions only (no voice)' : 'ElevenLabs voice'));
+    // Voice or captions is a storytelling choice, asked at stop 2 (story-mode --narration), not here: cleanup uses neither.
+    save({source: resolve(video), created: new Date().toISOString(), approvals: {}, dir: jobDir}, 'started');
     console.log('Job folder: ' + jobDir);
     break;
   }
@@ -151,6 +158,7 @@ switch (command) {
     const mode = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
     if (!['claude', 'user'].includes(mode)) fail('Use: story-mode claude | story-mode user');
     job.storyMode = mode;
+    setNarration(job, flag('narration'));
     setDuration(job, flag('duration'));
     const dir = storytellingDir(job.dir);
     mkdirSync(dir, {recursive: true});
@@ -169,6 +177,7 @@ switch (command) {
     const fitted = fitFor(job, draft, cleanup);
     const q = quality(job, draft, fitted.timeline);
     if (q.issues.length) fail('Fix these before showing the plan to the user:\n- ' + q.issues.join('\n- ') + '\n' + q.notes.join('\n'));
+    if (!job.narration) fail('Ask the user first: "Do you want a voice narration, or captions only?" Then: narration elevenlabs | narration none.');
     if (!draft.concept) fail('story.json needs a "concept": two or three sentences describing the storytelling idea for the user.');
     job.planStartedAt ??= new Date().toISOString();
     const r = writePlan(job, draft, cleanup, fitted.fit && fitted);
@@ -255,8 +264,7 @@ switch (command) {
     const job = load();
     const mode = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
     if (!['none', 'elevenlabs'].includes(mode)) fail('Use: narration none | narration elevenlabs');
-    job.narration = mode;
-    console.log('Narration: ' + (mode === 'none' ? 'captions only (no voice)' : 'ElevenLabs voice. Check the connection with: voice-status'));
+    setNarration(job, mode);
     save(job);
     break;
   }
@@ -294,13 +302,13 @@ Until then the video can be made with captions only: ulit.mjs narration none`);
   }
   case 'status': {
     const job = load();
-    console.log(`Video: ${job.source}\nNarration: ${job.narration ?? 'none'}\nStoryteller: ${job.storyMode ?? 'not chosen'}\nFilm duration: ${job.targetDuration ? clock(job.targetDuration) : job.targetDuration === null ? 'natural' : 'not asked yet'}\nStage: ${job.stage}${STAGES[job.stage]?.waiting ? ' (waiting for ' + STAGES[job.stage].waiting + ')' : ''}\nPlan: ${join(storytellingDir(job.dir), 'production-plan.md')}\nApprovals: ${Object.entries(job.approvals).map(([k, v]) => k + ' (' + v.at.slice(0, 16) + ', ' + v.by + ')').join(', ') || 'none'}\nNext: ${NEXT[job.stage] ?? 'analyze'}`);
+    console.log(`Video: ${job.source}\nNarration: ${job.narration === 'elevenlabs' ? 'voice (ElevenLabs)' : job.narration === 'none' ? 'captions only' : 'not asked yet'}\nStoryteller: ${job.storyMode ?? 'not chosen'}\nFilm duration: ${job.targetDuration ? clock(job.targetDuration) : job.targetDuration === null ? 'natural' : 'not asked yet'}\nStage: ${job.stage}${STAGES[job.stage]?.waiting ? ' (waiting for ' + STAGES[job.stage].waiting + ')' : ''}\nPlan: ${join(storytellingDir(job.dir), 'production-plan.md')}\nApprovals: ${Object.entries(job.approvals).map(([k, v]) => k + ' (' + v.at.slice(0, 16) + ', ' + v.by + ')').join(', ') || 'none'}\nNext: ${NEXT[job.stage] ?? 'analyze'}`);
     break;
   }
   default:
     console.log(`Commands (all accept --job <folder>, default ./ulit-job):
-  start "<video.mp4>" [--narration none|elevenlabs]   create a job (ask the user: voice or captions only?)
-  narration none|elevenlabs      change the choice later
+  start "<video.mp4>"            create a job
+  narration none|elevenlabs      voice or captions only (asked at stop 2; change it any time before produce)
   voice-status                   is Claude Code connected to ElevenLabs (MCP) or is an API key set?
   voice-lines                    the narration lines to generate with ElevenLabs (after story approval)
   analyze [--no-transcript]      find the product area, actions and topics (any length)
@@ -310,7 +318,7 @@ Until then the video can be made with captions only: ulit.mjs narration none`);
   actions                        list the important actions of the cleaned demo (for step labels)
   focus [--set n=x,y[,zoom|ring|none]] [--verify all|1,2] [--redo]   the exact element of each step + proof sheets
   qa                             automatic checks of camera, explanations, narration and story order
-  story-mode claude|user [--duration 2:30|natural]   after cleanup approval: who writes the storytelling, and the film duration
+  story-mode claude|user [--narration none|elevenlabs] [--duration 2:30|natural]   stop 2: who writes the story, voice or captions, film duration
   duration 2:30|150|"3 min"|natural   phase 2: the film's target duration (the demo is fitted to it in the plan)
   plan                           write storytelling/production-plan.md (needs passing qa; keeps earlier versions)
   produce [--draft]              narration, build and render (needs both approvals)

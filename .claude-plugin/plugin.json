@@ -1,6 +1,6 @@
 {
   "name": "ulit-tutorial",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "ULiT / négoptim tutorial videos from a screen recording or meeting recording: Claude cleans the demo, writes the story and production plan with you, and produces a branded HyperFrames video. Tick it once per project in HyperFrames Desktop (Skills → Your skills).",
   "author": {"name": "ULiT"},
   "skills": "./skills/"

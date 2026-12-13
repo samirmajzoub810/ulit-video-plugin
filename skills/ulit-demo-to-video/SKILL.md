@@ -21,17 +21,11 @@ produce the recording with moment-film, storyboard, reverse-any-video, viral-clo
 while a job is in progress); the `hyperframes` reference skills may be read for composition rules. If the user wants a
 different kind of video, ask whether to make it in another project folder.
 
-## 0. Ready? Voice or captions?
+## 0. Ready?
 
 `bash "${CLAUDE_PLUGIN_ROOT}/bin/ulit" setup` checks Node, FFmpeg and the HyperFrames CLI (all in HyperFrames Desktop).
-Tell the user in one sentence what to install if something is missing.
-
-Ask once per video: **"Do you want a voice narration, or captions only?"**
-- Captions only → `start "<video>" --narration none` (narration text appears as on-screen captions).
-- Voice → `start "<video>" --narration elevenlabs`, then `voice-status`. If not connected: explain that a voice needs an
-  ElevenLabs account and offer to connect it (with their OK: `claude mcp add --scope user --transport http elevenlabs
-  https://api.elevenlabs.io/v1/mcp`, then they type `/mcp` and sign in). Never block: continue meanwhile, and
-  `narration none` switches to captions. Never ask for an API key in the chat.
+Tell the user in one sentence what to install if something is missing. Then `start "<video>"`. Don't ask about voice or
+captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
 
 ## 1. Prepare the video → stop 1
 
@@ -52,9 +46,17 @@ Ask once per video: **"Do you want a voice narration, or captions only?"**
 
 ## 2. Storytelling → stop 2 → production plan → stop 3
 
-5. **Stop 2:** ask two things: **"Do you want to write the storytelling and narration yourself, or should I create it
-   from the video?"** and **"How long should the final video be?"** (say how long the cleaned demo is; "natural" keeps
-   its length). Then `story-mode claude|user --duration 2:30` (or `--duration natural`; later: `duration 3:00`).
+5. **Stop 2:** ask three things: **"Do you want to write the storytelling and narration yourself, or should I create it
+   from the video?"**, **"Do you want a voice narration, or captions only?"** and **"How long should the final video
+   be?"** (say how long the cleaned demo is; "natural" keeps its length). Then
+   `story-mode claude|user --narration none|elevenlabs --duration 2:30` (or `--duration natural`; later: `narration …`,
+   `duration 3:00`).
+   - Captions only: narration lines appear as on-screen captions; no voice service is involved.
+   - Voice: only now check ElevenLabs with `voice-status`. If not connected, explain that a voice needs an ElevenLabs
+     account and offer to connect it (with their OK: `claude mcp add --scope user --transport http elevenlabs
+     https://api.elevenlabs.io/v1/mcp`, then they type `/mcp` and sign in). Never block: continue with the plan
+     meanwhile; `narration none` switches to captions. Never ask for an API key in the chat. No audio is generated
+     before the plan is approved.
    Phase 2 fits the demo to the duration in the plan: waiting faster first, then long waits shortened, then clicks and
    typing slightly faster. It never removes a step or speeds one past its narration. If the target is too short, the
    plan says so and lists the options; the user chooses. Never drop steps or chapters yourself to reach a time.

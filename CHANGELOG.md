@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1 — voice or captions asked at the storytelling stop
+- The voice/captions question moved from the start of the job to stop 2 (`story-mode … --narration none|elevenlabs`),
+  with the other storytelling choices: cleanup uses neither. `plan` asks for it if it is missing.
+- ElevenLabs is checked only when the user chooses a voice (`voice-status`) or asks for it (`setup --voice`); the
+  default setup check no longer calls `claude mcp list`. Audio is still generated only after the plan is approved.
+
 ## 0.10.0 — adaptive two-phase editing
 - **Phase 1 (cleanup) is diagnosed and minimal.** No target duration and no speed changes: only screens that stay
   still longer than the pace rule (3 s, except the reading moment after a result), loading and waiting, blank or paused

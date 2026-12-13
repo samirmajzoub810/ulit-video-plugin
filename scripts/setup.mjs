@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks what the ULiT video workflow needs and explains in plain words what is missing.
 //   node scripts/setup.mjs           check (doctor)
+//   node scripts/setup.mjs --voice   also check the ElevenLabs voice connection (only when the user wants a voice)
 //   node scripts/setup.mjs --elevenlabs-key <key>   optional: store an ElevenLabs API key for this user (instead of the MCP connection)
 
 import { spawnSync } from 'node:child_process';
@@ -23,17 +24,21 @@ if (t) {
   catch { bad('HyperFrames CLI not found. Install HyperFrames Desktop: https://hyperframes.studio/download'); }
 }
 
-// Narration is optional: captions-only videos need nothing more. A voice needs an ElevenLabs connection.
+// Narration is optional and chosen at the storytelling stop: the voice connection is checked only when asked for.
 const {apiKey, saveKey, subscription} = await import('./lib/voice.mjs');
 const keyArg = process.argv.indexOf('--elevenlabs-key');
 if (keyArg >= 0 && process.argv[keyArg + 1]) { saveKey(process.argv[keyArg + 1]); ok('ElevenLabs API key saved in ' + join(dataDir, 'config.json')); }
-const mcp = spawnSync('claude mcp list', {encoding: 'utf8', timeout: 60000, shell: true});
-const line = (mcp.stdout ?? '').split('\n').find((l) => /elevenlabs/i.test(l));
-if (line && /✓|connected/i.test(line) && !/needs auth|failed|✗/i.test(line)) ok('Voice (optional): Claude Code is connected to ElevenLabs');
-else if (apiKey()) {
-  try { const s = await subscription(); ok(`Voice (optional): ElevenLabs API key works (${s.tier}, ${s.limit - s.used} characters left this month)`); }
-  catch (e) { info('Voice (optional): ' + e.message); }
-} else info('Voice (optional): not connected; videos will use captions only. To add a voice: claude mcp add --scope user --transport http elevenlabs https://api.elevenlabs.io/v1/mcp, then /mcp to sign in.');
+const checkVoice = process.argv.includes('--voice') || keyArg >= 0;
+if (!checkVoice) info('Voice (optional): not checked. Videos can use captions only; a voice is chosen later, at the storytelling step.');
+const mcp = checkVoice ? spawnSync('claude mcp list', {encoding: 'utf8', timeout: 60000, shell: true}) : {stdout: ''};
+if (checkVoice) {
+  const line = (mcp.stdout ?? '').split('\n').find((l) => /elevenlabs/i.test(l));
+  if (line && /✓|connected/i.test(line) && !/needs auth|failed|✗/i.test(line)) ok('Voice (optional): Claude Code is connected to ElevenLabs');
+  else if (apiKey()) {
+    try { const s = await subscription(); ok(`Voice (optional): ElevenLabs API key works (${s.tier}, ${s.limit - s.used} characters left this month)`); }
+    catch (e) { info('Voice (optional): ' + e.message); }
+  } else info('Voice (optional): not connected; videos will use captions only. To add a voice: claude mcp add --scope user --transport http elevenlabs https://api.elevenlabs.io/v1/mcp, then /mcp to sign in.');
+}
 
 // HyperFrames Desktop sees only plugins installed for the user (not for one project), and lists them under Skills.
 const config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');

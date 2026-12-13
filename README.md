@@ -12,7 +12,9 @@ guides you through three stops where you decide:
    3 minutes of real action becomes about 3. `cleanup.md` lists every removal with its reason.
    *Stop 1: you watch it and ask for changes or approve.*
 2. **Storytelling and duration.** *Stop 2: you choose* to write it yourself (a template is created) or to let Claude
-   write it from the video, and **how long the final video should be** (or its natural length). To reach the duration,
+   write it from the video, **voice narration or captions only**, and **how long the final video should be** (or its
+   natural length). The ElevenLabs connection is checked only if you choose a voice, and no audio is made before you
+   approve the plan. To reach the duration,
    waiting is sped up first, then clicks and typing slightly; demo steps are never removed. If the duration is too short
    to keep every step, the plan says so and you choose (accept the shortest length, a shorter opening, or leave a chapter out). Claude writes the complete **production plan** in `storytelling/production-plan.md`: concept, business context,
    problem, solution, demo chapters, narration, on-screen explanations, animations and the time budget.
@@ -72,7 +74,7 @@ Start Claude Code in any folder (`claude`) and type:
 ```
 
 Claude runs the plugin's check. It should report Node.js, FFmpeg, the HyperFrames CLI and the plugin "installed for your
-user" with ✓. Voice is optional. If something shows ✗, the line says what to install. The check also adds a
+user" with ✓. Voice is optional and not checked here (type `/ulit-tutorial:setup voice` to check it too). If something shows ✗, the line says what to install. The check also adds a
 `/ulit-video` shortcut for HyperFrames Desktop (a small personal skill in `~/.claude/skills/ulit-video`; delete that
 folder to remove it).
 
@@ -97,7 +99,8 @@ your ElevenLabs plan.
 
    > Prepare this demo video for a tutorial: my-recording.mp4
 
-4. Answer Claude's questions: voice or captions, the final video's length, then your feedback at each stop. Reply in your own words, for example
+4. Answer Claude's questions: your feedback on the cleaned demo, then (at the storytelling step) who writes the story,
+   voice or captions, and the final video's length, then your feedback on the plan. Reply in your own words, for example
    "remove the part around 2:10", "start with the problem our buyers have", or "approved". When you approve, Claude Code
    may show a confirmation dialog: accept it.
 
