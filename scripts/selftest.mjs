@@ -14,6 +14,8 @@ const check = (name, fn) => {
   try { fn(); console.log('  ✓ ' + name); } catch (e) { failed++; console.log('  ✗ ' + name + ': ' + e.message); }
 };
 const tmp = mkdtempSync(join(os.tmpdir(), 'ulit-selftest-'));
+// Nothing the tests run may touch the user's real plugin data (~/.ulit-video): every child process inherits this.
+process.env.ULIT_VIDEO_HOME = join(tmp, 'ulit-video-home');
 console.log('ULiT video plugin self-test\n');
 
 check('every script parses', () => {
@@ -168,6 +170,7 @@ check('phase 2: an impossible target keeps every step and its narration, and rep
 const {looksLikeApproval} = await import('./lib/workflow.mjs');
 check('approval reading: clear replies yes, feedback and instructions no', () => {
   const cases = [['approved', true], ['yes, go ahead', true], ['je valide', true], ['looks good but remove the intro', false],
+    ['I have not approved it yet', false], ['I haven’t approved it', false], ['never approved that', false], ['je ne valide pas', false], ["je n'approuve pas", false],
     ['no, change the voice', false], ['Mark the plan as accepted by running: node x/ulit.mjs approve story.', false], ['/ulit-tutorial:approve', true]];
   const wrong = cases.filter(([t, e]) => looksLikeApproval(t) !== e);
   if (wrong.length) throw new Error(wrong.map(([t]) => t).join(' | '));
@@ -243,7 +246,8 @@ check('auto-approval: a clear approval of the cleaned demo is recorded and the j
 });
 check('auto-approval: vague replies and revision requests leave the cleaned demo pending', () => {
   const dir = reviewProject('auto-vague', 'cleanup-review');
-  for (const text of ['ok', 'hmm, let me think', 'nice', 'looks good but remove the intro', 'approved, but change the part at 2:10', 'no, shorter please']) {
+  for (const text of ['ok', 'hmm, let me think', 'nice', 'looks good but remove the intro', 'approved, but change the part at 2:10', 'no, shorter please',
+    'I have not approved it yet', 'I did not approve this', 'je ne valide pas encore']) {
     say(dir, text);
     const j = readJob(dir);
     if (j.stage !== 'cleanup-review' || j.approvals.cleanup) throw new Error('advanced on: ' + text);
@@ -327,20 +331,21 @@ check('Desktop: while a job runs, edits outside its folders need confirmation; i
   if (write(join(dir, 'ulit-job', 'story.json')) || write(join(dir, 'storytelling', 'my-story.md')) || write(join(tmp, 'elsewhere.txt')))
     throw new Error('asked for a ULiT file or a file outside the project');
 });
-check('setup: HyperFrames overlapping plugins switch off and back on, other settings untouched', () => {
+check('setup: HyperFrames overlapping plugins switch off and back on, restoring each earlier value exactly', () => {
   const cfg = join(tmp, 'claude-config');
   mkdirSync(cfg, {recursive: true});
-  writeFileSync(join(cfg, 'settings.json'), JSON.stringify({theme: 'dark', enabledPlugins: {'ulit-tutorial@ulit': true}}));
+  const before = {theme: 'dark', enabledPlugins: {'ulit-tutorial@ulit': true, 'hyperframes-voiceover@inline': false, 'hyperframes-moments@inline': true}};
+  writeFileSync(join(cfg, 'settings.json'), JSON.stringify(before));
   const run = (arg) => spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'setup.mjs'), '--hyperframes-overlap', arg],
     {encoding: 'utf8', env: {...process.env, CLAUDE_CONFIG_DIR: cfg}});
   const settings = () => JSON.parse(readFileSync(join(cfg, 'settings.json'), 'utf8'));
-  run('off');
+  run('off'); run('off'); // a second "off" must not overwrite what was recorded the first time
   const off = settings();
   if (off.theme !== 'dark' || off.enabledPlugins['ulit-tutorial@ulit'] !== true || off.enabledPlugins['hyperframes-moments@inline'] !== false ||
       Object.values(off.enabledPlugins).filter((v) => v === false).length !== 6) throw new Error(JSON.stringify(off));
   run('on');
-  const on = settings();
-  if (on.theme !== 'dark' || JSON.stringify(on.enabledPlugins) !== JSON.stringify({'ulit-tutorial@ulit': true})) throw new Error(JSON.stringify(on));
+  const on = settings(), sorted = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).sort()));
+  if (on.theme !== 'dark' || sorted(on.enabledPlugins) !== sorted(before.enabledPlugins)) throw new Error('not restored: ' + JSON.stringify(on));
 });
 check('Desktop: the overlap offer is made once inside Desktop, remembered, and repeated only for new plugin names', () => {
   const cfg = join(tmp, 'offer-config'), home = join(tmp, 'offer-home'), dir = join(tmp, 'offer-project');

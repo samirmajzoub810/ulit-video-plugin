@@ -76,9 +76,14 @@ export function overlapStillOn() {
   return OVERLAP_PLUGINS.map((p) => p.name).filter((n) => ep[overlapKey(n)] !== false);
 }
 export function overlapDecision() { try { return JSON.parse(readFileSync(offerFile(), 'utf8')); } catch { return null; } }
-export function saveOverlapDecision(answer) {
+// The file also keeps "previous": what each settings entry was before ULiT switched it off (null = absent), so switching
+// back on restores the user's own choices instead of deleting them.
+export function saveOverlapDecision(answer, {previous} = {}) {
+  const kept = overlapDecision() ?? {};
+  const data = {...kept, answer, at: new Date().toISOString(), list: OVERLAP_PLUGINS.map((p) => p.name)};
+  if (previous === null) delete data.previous; else if (previous) data.previous = previous;
   mkdirSync(dirname(offerFile()), {recursive: true});
-  writeFileSync(offerFile(), JSON.stringify({answer, at: new Date().toISOString(), list: OVERLAP_PLUGINS.map((p) => p.name)}, null, 1));
+  writeFileSync(offerFile(), JSON.stringify(data, null, 1));
 }
 export function shouldOfferOverlap() {
   if (!process.env.HYPERFRAMES_DESKTOP_PROJECT) return false; // only inside HyperFrames Desktop
@@ -169,7 +174,8 @@ export function turnsSince(project, iso) {
 }
 
 const YES = /(^|\b)(approved?|approve it|i approve|yes|yep|ok(ay)?|looks? good|good to go|go ahead|perfect|great|validated?|confirm(ed)?|that's fine|fine by me|let'?s go|ship it|oui|d'accord|je valide|valid[ée]|parfait|c'est bon|ça me va|vas-y|go)\b/i;
-const NOT = /\b(but|however|except|change|modify|remove|replace|instead|not yet|wait|no\b|don'?t|shorter|longer|add|fix|redo|mais|sauf|change[rz]?|modifie[rz]?|retire[rz]?|ajoute[rz]?|pas encore|non\b)/i;
+// Change requests and any negation ("not approved", "I haven't", "never", "je ne valide pas") cancel an approval word.
+const NOT = /\b(but|however|except|change|modify|remove|replace|instead|not|never|nope|wait|no\b|\w+n['’]t|shorter|longer|add|fix|redo|reject|refuse|disapprove|mais|sauf|change[rz]?|modifie[rz]?|retire[rz]?|ajoute[rz]?|pas|ne|n['’]\w+|jamais|non\b|refuse[rz]?)/i;
 
 // For automatic recording, the words must name the approval explicitly: a bare "ok" or "yes" may answer something else.
 const EXPLICIT = /(^|\b)(approved?|i approve|approve it|go ahead|looks? good|good to go|ship it|validated?|je valide|valid[ée]e?|c'est bon|ça me va|parfait|perfect|let'?s go|on y va)\b/i;

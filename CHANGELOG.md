@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.2 — fixes from review
+- **A refusal no longer counts as approval.** "I have not approved it yet", "I haven't approved it", "never approved",
+  "je ne valide pas", "je n'approuve pas" were read as approval (the negation list only knew "not yet", "no", "don't")
+  and advanced the job. Any negation now cancels an approval word (English and French, straight or curly apostrophe).
+- **Switching HyperFrames plugins back on restores the user's own settings.** "off" records each entry's earlier value
+  (absent / on / off) the first time; "on" puts back exactly those values (a plugin the user had switched off stays off);
+  entries ULiT never changed are left alone. A second "off" does not overwrite the record.
+- The self-test no longer writes into the user's real `~/.ulit-video` (all its child processes use a temporary folder;
+  a test-written `desktop.json` on the development PC was removed). Regression cases added; both fail on 0.12.1.
+
 ## 0.12.1 — one-time offer to switch off HyperFrames' overlapping plugins
 - The first time the plugin runs inside HyperFrames Desktop with those plugins on, the message hook asks Claude to offer,
   once, to switch them off (yes → `setup --hyperframes-overlap off`, no → `keep`). The answer is remembered per user in

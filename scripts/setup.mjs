@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { tools, hyperframes, dataDir, pluginRoot } from './lib/tools.mjs';
-import { OVERLAP_PLUGINS, overlapKey, saveOverlapDecision } from './lib/workflow.mjs';
+import { OVERLAP_PLUGINS, overlapKey, saveOverlapDecision, overlapDecision } from './lib/workflow.mjs';
 
 const ok = (m) => console.log('  ✓ ' + m), bad = (m) => { console.log('  ✗ ' + m); problems++; }, info = (m) => console.log('  · ' + m);
 let problems = 0;
@@ -65,14 +65,24 @@ if (want !== null) {
     if (!valid) bad('Your Claude Code settings file is not valid JSON (' + settingsFile + '); nothing was changed.');
     else {
       const ep = {...(settings.enabledPlugins ?? {})};
+      // Off: remember each entry's value before ULiT's first change (absent = null). On: put back exactly those values;
+      // entries ULiT never changed are left as they are.
+      const previous = {...(overlapDecision()?.previous ?? {})};
+      let untouched = 0;
       for (const p of OVERLAP_PLUGINS) {
-        if (want === 'off') ep[overlapKey(p.name)] = false;
-        else if (ep[overlapKey(p.name)] === false) delete ep[overlapKey(p.name)];
+        const key = overlapKey(p.name);
+        if (want === 'off') {
+          if (!(key in previous)) previous[key] = key in ep ? ep[key] : null;
+          ep[key] = false;
+        } else if (key in previous) {
+          if (previous[key] === null) delete ep[key]; else ep[key] = previous[key];
+        } else untouched++;
       }
+      if (untouched) info(`${untouched} entr${untouched > 1 ? 'ies were' : 'y was'} not changed by ULiT, so left as ${untouched > 1 ? 'they are' : 'it is'}.`);
       settings.enabledPlugins = ep;
       mkdirSync(config, {recursive: true});
       writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
-      saveOverlapDecision(want);
+      saveOverlapDecision(want, {previous: want === 'off' ? previous : null});
       ok(`HyperFrames overlapping plugins switched ${want} (${OVERLAP_PLUGINS.length}) in ${settingsFile}. Effective from the next Desktop chat.`);
     }
   }
