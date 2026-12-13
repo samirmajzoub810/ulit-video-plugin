@@ -82,8 +82,11 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
    visual style, feedback log. Earlier versions stay in `storytelling/versions/`.
 9. **Stop 3:** present the plan in plain words (scenario, durations, the opening, the chapters, how narration works) and
    give the file path. Ask for changes or approval. Feedback (new intro, another business scenario, remove a part, other
-   wording, a new creative idea) → change `story.json` (and `focus` if steps moved) → `plan` (new version, their words
-   are logged) → present what changed. When they approve the current version in their own words, the plugin records it
+   wording, a new creative idea) → make that targeted change in `story.json` (and `focus` if steps moved) → `plan` (new
+   version, their words are logged) → present what changed. The user may also edit `production-plan.md` themselves:
+   the plugin detects it (`ulit-job/plan-user-edits.md` lists their changed lines), `plan` stops until you have carried
+   each change into `story.json`, then `plan --edits-applied` and present the result. Their edits are feedback: keep their
+   words; never drop an edit silently. When they approve the current version in their own words, the plugin records it
    itself (an approval naming an older version, or a plan out of date with story.json or the voice/duration settings,
    is not recorded: regenerate with `plan`, present, ask again).
 

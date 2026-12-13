@@ -25,13 +25,14 @@ safe(async () => {
     const path = String(ti.file_path ?? ti.notebook_path ?? '');
     const isJobState = basename(path) === 'job.json' && existsSync(join(dirname(path), 'cleanup.md')) || /[\\/]\.ulit[\\/]/.test(path);
     if (isJobState) return decide('deny', 'The video job state and the approval evidence are managed by ulit.mjs; do not edit them.');
+    if (/[\\/]plan-generated\.md$/.test(path)) return decide('deny', 'plan-generated.md is the plugin\'s record of what it wrote (it detects the user\'s own edits to the plan); do not edit it.');
     if (/[\\/]storytelling[\\/](versions[\\/])?production-plan(-v\d+)?\.md$/.test(path))
       return decide('deny', 'production-plan.md is generated: change story.json (the plan data), then run "ulit.mjs plan".');
     return;
   }
   if (!['Bash', 'PowerShell'].includes(tool)) return;
   const cmd = String(ti.command ?? '');
-  if (/(job\.json|\.ulit[\\/])/.test(cmd) && /(\brm\b|\bdel\b|Remove-Item|Set-Content|Out-File|Add-Content|Move-Item|Copy-Item|\bmv\b|\bcp\b|sed\s+-i|\btee\b|>)/.test(cmd))
+  if (/(job\.json|\.ulit[\\/]|plan-generated\.md)/.test(cmd) && /(\brm\b|\bdel\b|Remove-Item|Set-Content|Out-File|Add-Content|Move-Item|Copy-Item|\bmv\b|\bcp\b|sed\s+-i|\btee\b|>)/.test(cmd))
     return decide('deny', 'The video job state and the approval evidence are managed by ulit.mjs; do not change them by hand.');
   if (/\b(build|render)\.mjs\b/.test(cmd) && !/\bulit(\.mjs)?\b/.test(cmd.replace(/ulit-node/g, '')) && /ulit-job|[\\/]project\b/.test(cmd))
     return decide('deny', 'Videos of a job are produced with "ulit.mjs produce" (it checks both approvals), not with build.mjs/render.mjs directly.');

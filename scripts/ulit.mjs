@@ -15,7 +15,7 @@ import { proposeFocus, proofSheets, setPoint, verify, loadFocus } from './lib/fo
 import { clock, parseRange } from './lib/vision.mjs';
 import { tools } from './lib/tools.mjs';
 import { actionTimeline } from './lib/actions.mjs';
-import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf } from './lib/workflow.mjs';
+import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits } from './lib/workflow.mjs';
 import { writePlan, USER_TEMPLATE } from './lib/plan.mjs';
 
 // The command is the first word that is not an option or an option's value (options may come first).
@@ -180,6 +180,11 @@ switch (command) {
     if (q.issues.length) fail('Fix these before showing the plan to the user:\n- ' + q.issues.join('\n- ') + '\n' + q.notes.join('\n'));
     if (!job.narration) fail('Ask the user first: "Do you want a voice narration, or captions only?" Then: narration elevenlabs | narration none.');
     if (!draft.concept) fail('story.json needs a "concept": two or three sentences describing the storytelling idea for the user.');
+    // The user's own edits to the document come first: never overwrite them before they are in story.json.
+    const edits = planEdits(job.dir);
+    if (edits.edited && !has('edits-applied'))
+      fail(`The user edited production-plan.md by hand (${edits.changes.length} changed line(s), listed in ${writePlanEdits(job.dir, edits)}). ` +
+        'Carry each change into story.json, then run "plan --edits-applied" (their edited document is kept in storytelling/versions/).');
     job.planStartedAt ??= new Date().toISOString();
     const r = writePlan(job, draft, cleanup, fitted.fit && fitted);
     console.log(`Production plan (version ${r.version}, about ${clock(r.total)}): ${r.file}\n` + q.notes.join('\n'));
@@ -324,7 +329,8 @@ Until then the video can be made with captions only: ulit.mjs narration none`);
   qa                             automatic checks of camera, explanations, narration and story order
   story-mode claude|user [--narration none|elevenlabs] [--duration 2:30|natural]   stop 2: who writes the story, voice or captions, film duration
   duration 2:30|150|"3 min"|natural   phase 2: the film's target duration (the demo is fitted to it in the plan)
-  plan                           write storytelling/production-plan.md (needs passing qa; keeps earlier versions)
+  plan [--edits-applied]         write storytelling/production-plan.md (needs passing qa; keeps earlier versions; stops if
+                                 the user edited the document by hand until their edits are in story.json)
   produce [--draft]              narration, build and render (needs both approvals)
   status                         where the job is and what comes next`);
 }

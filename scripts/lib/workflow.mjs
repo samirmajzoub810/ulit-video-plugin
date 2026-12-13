@@ -140,6 +140,41 @@ const REVIEW = {cleanup: {stage: 'cleanup-review', file: 'cleanup.json', next: '
   story: {stage: 'plan-review', file: 'story.json', next: 'plan-approved', label: 'production plan'}};
 export const reviewOf = (stage) => Object.keys(REVIEW).find((k) => REVIEW[k].stage === stage) ?? null;
 
+// --- The user's own edits to the plan document -----------------------------------------------------------------------
+// production-plan.md is generated from story.json. The plugin keeps an exact copy of what it wrote (ulit-job/
+// plan-generated.md); if the document differs, the user edited it by hand. Those edits must reach story.json before the
+// plan is regenerated (or they would be overwritten) and before it is approved (or the video would not match it).
+export const generatedPlanCopy = (jobDir) => join(jobDir, 'plan-generated.md');
+export const planDocument = (jobDir) => join(storytellingDir(jobDir), 'production-plan.md');
+function lineDiff(a, b) {
+  // Longest common subsequence on lines; plans are a few hundred lines.
+  const n = a.length, m = b.length, L = Array.from({length: n + 1}, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) out.push({kind: 'added', line: b[j], at: j + 1}), j++;
+    else out.push({kind: 'removed', line: a[i], at: i + 1}), i++;
+  }
+  return out;
+}
+export function planEdits(jobDir) {
+  const doc = planDocument(jobDir), copy = generatedPlanCopy(jobDir);
+  if (!existsSync(doc) || !existsSync(copy) || hashFile(doc) === hashFile(copy)) return {edited: false, changes: []};
+  const changes = lineDiff(readFileSync(copy, 'utf8').split(/\r?\n/), readFileSync(doc, 'utf8').split(/\r?\n/))
+    .filter((c) => c.line.trim());
+  return {edited: changes.length > 0, changes}; // line endings or blank lines alone are not edits
+}
+// Writes ulit-job/plan-user-edits.md (what the user changed, for Claude to carry into story.json) and returns its path.
+export function writePlanEdits(jobDir, edits) {
+  const file = join(jobDir, 'plan-user-edits.md');
+  writeFileSync(file, '# Edits the user made by hand in production-plan.md\n\nCarry each change into story.json (the plan data), ' +
+    'then run "plan --edits-applied". Lines prefixed + were added or rewritten by the user, - were removed or replaced.\n\n' +
+    edits.changes.map((c) => (c.kind === 'added' ? '+ ' : '- ') + 'line ' + c.at + ': ' + c.line).join('\n') + '\n');
+  return file;
+}
+
 // Why an approval of the current version cannot be recorded now (null = it can).
 export function approvalBlock(job, what) {
   const r = REVIEW[what];
@@ -151,6 +186,7 @@ export function approvalBlock(job, what) {
     const c = job.approvals?.cleanup;
     if (!c || !existsSync(join(job.dir, 'cleanup.json')) || c.hash !== hashFile(join(job.dir, 'cleanup.json'))) return 'the cleaned demo is not approved in its current version';
     if (!existsSync(join(storytellingDir(job.dir), 'production-plan.md'))) return 'the production plan has not been written yet';
+    if (planEdits(job.dir).edited) return 'the user edited production-plan.md by hand: carry those edits into story.json, regenerate the plan (plan --edits-applied) and present it again';
     const now = planFingerprint(job), was = job.planOf ?? {};
     if (was.story !== now.story) return 'the plan data changed after the production plan was written: regenerate the plan (plan) and present it again';
     if (was.settings !== now.settings) return 'voice/captions or the film duration changed after the production plan was written: regenerate the plan (plan) and present it again';

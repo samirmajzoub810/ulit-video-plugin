@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { compileScene } from '../story.mjs';
 import { clock } from './vision.mjs';
 import { loadFocus } from './focus.mjs';
-import { storytellingDir, turnsSince, projectDir } from './workflow.mjs';
+import { storytellingDir, turnsSince, projectDir, generatedPlanCopy } from './workflow.mjs';
 
 const ROLE_NAMES = {context: 'Business context', problem: 'The problem', stakes: 'Why it matters', solution: 'The solution', bridge: 'Into the demo'};
 const words = (t) => String(t ?? '').trim().split(/\s+/).filter(Boolean).length;
@@ -189,6 +189,7 @@ ${turns.length ? turns.map((t) => `- ${t.at.slice(0, 16).replace('T', ' ')}: "${
     if (hash(strip(old)) !== hash(strip(body))) copyFileSync(file, join(dir, 'versions', `production-plan-v${++kept}.md`));
   }
   writeFileSync(file, body);
+  writeFileSync(generatedPlanCopy(job.dir), body); // exact copy of what the plugin wrote: detects the user's own edits
   return {file, total, version: kept + 1};
 }
 

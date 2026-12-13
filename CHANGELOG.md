@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.1 — your own edits to the plan document are kept
+- The plugin keeps an exact copy of the production plan it wrote (`ulit-job/plan-generated.md`). If the user edits
+  `production-plan.md` by hand, their changed lines are listed for Claude (`plan-user-edits.md`, also announced by the
+  message hook), `plan` refuses to overwrite the document until they are carried into `story.json`
+  (`plan --edits-applied`), and an approval of a hand-edited document is not recorded. Line-ending-only changes are
+  ignored; Claude cannot edit the reference copy. Self-test 26 → 28 checks.
+
 ## 0.11.0 — approvals recorded automatically
 - When the user explicitly approves the current version in chat ("approved", "go ahead", "je valide"…), the message
   hook records the approval in `job.json` itself (same rules as `approve`, now shared in `lib/workflow.mjs`) and

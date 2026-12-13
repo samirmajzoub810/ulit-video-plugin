@@ -270,6 +270,30 @@ check('auto-approval: an older plan version, or a plan out of date with its data
   say(current, 'approved, version 3');
   if (readJob(current).stage !== 'plan-approved') throw new Error('current version named explicitly was not recorded');
 });
+// The user's own edits to the plan document are detected, reported to Claude and never approved or overwritten unseen.
+const {planEdits} = await import('./lib/workflow.mjs');
+const PLAN = '# Production plan\n\n## 2. Opening\n\nNarration: "Every year, suppliers send their terms."\n\n## 3. Demo\n\nStep 1: send the request\n';
+function editedPlanProject(name, userText) {
+  const dir = reviewProject(name, 'plan-review');
+  writeFileSync(join(dir, 'ulit-job', 'plan-generated.md'), PLAN);
+  writeFileSync(join(dir, 'storytelling', 'production-plan.md'), userText);
+  return dir;
+}
+check('plan edits: an unchanged document (or only its line endings) is not an edit', () => {
+  for (const [name, text] of [['edit-none', PLAN], ['edit-eol', PLAN.replace(/\n/g, '\r\n')]])
+    if (planEdits(join(editedPlanProject(name, text), 'ulit-job')).edited) throw new Error(name + ' counted as an edit');
+});
+check('plan edits: the user\'s change is found, reported to Claude, and blocks approval until it is in the plan data', () => {
+  const dir = editedPlanProject('edit-user', PLAN.replace('Every year, suppliers send their terms.', 'Each spring, suppliers send new terms.'));
+  const e = planEdits(join(dir, 'ulit-job'));
+  if (!e.edited || !e.changes.some((c) => c.kind === 'added' && c.line.includes('Each spring')) || !e.changes.some((c) => c.kind === 'removed' && c.line.includes('Every year')))
+    throw new Error(JSON.stringify(e.changes));
+  const note = say(dir, 'approved');
+  if (readJob(dir).stage !== 'plan-review' || !/edited production-plan\.md by hand/.test(note) || !existsSync(join(dir, 'ulit-job', 'plan-user-edits.md')))
+    throw new Error('approved a hand-edited plan, or did not tell Claude: ' + note.slice(0, 200));
+  if (hook('guard', {tool_name: 'Write', cwd: dir, tool_input: {file_path: join(dir, 'ulit-job', 'plan-generated.md')}})?.hookSpecificOutput?.permissionDecision !== 'deny')
+    throw new Error('Claude could overwrite the record of the generated plan');
+});
 check('hooks: job state and generated plan cannot be edited by hand', () => {
   for (const file_path of [join(project, 'ulit-job', 'job.json'), join(project, '.ulit', 'turns.jsonl'), join(project, 'storytelling', 'production-plan.md')])
     if (hook('guard', {tool_name: 'Write', cwd: project, tool_input: {file_path}})?.hookSpecificOutput?.permissionDecision !== 'deny') throw new Error(file_path);

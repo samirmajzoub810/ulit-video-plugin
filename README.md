@@ -19,6 +19,8 @@ guides you through three stops where you decide:
    to keep every step, the plan says so and you choose (accept the shortest length, a shorter opening, or leave a chapter out). Claude writes the complete **production plan** in `storytelling/production-plan.md`: concept, business context,
    problem, solution, demo chapters, narration, on-screen explanations, animations and the time budget.
    *Stop 3: you discuss it* ("change the intro", "add a scenario", "remove that part") until you approve. Every version is kept.
+   You can also edit `production-plan.md` yourself: Claude picks up your changes and puts them into the plan before
+   anything else, so they are never lost.
 3. **Video.** Claude produces the MP4, with a voice (ElevenLabs, optional) or with captions only. The result has an
    animated opening in the ULiT / négoptim style, zooms only on typing, rings on the exact buttons and fields, chapter
    cards and an end card. The video stays editable in HyperFrames.
@@ -158,7 +160,7 @@ Update the plugin later with `claude plugin marketplace update ulit`, then `clau
 
 ```text
 git clone https://github.com/samirmajzoub810/ulit-video-plugin.git && cd ulit-video-plugin
-bash bin/ulit selftest     # 26 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
+bash bin/ulit selftest     # 28 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
 bash bin/ulit setup        # tool check
 bash bin/ulit help         # workflow commands
 claude --plugin-dir .      # try local changes without installing
