@@ -200,7 +200,9 @@ export function buildPlan(job, draftIn, cleanup, {video} = {}) {
 }
 
 // Automatic checks run before rendering; Claude fixes the plan until they pass.
-export function quality(job, draftIn, cleanup) {
+// budget (seconds, optional): the length the demo is meant to have when the user asked for a film duration. Density
+// rules are measured against it, never against the longer uncut demo, so they cannot push the plan past the target.
+export function quality(job, draftIn, cleanup, {budget} = {}) {
   const draft = normalize(draftIn, cleanup);
   const {plan, shots, info, focus} = buildPlan(job, draft, cleanup);
   const issues = [...storyCheck(draft)], notes = [];
@@ -211,13 +213,18 @@ export function quality(job, draftIn, cleanup) {
   const zoomTime = shots.reduce((n, s) => n + (s.until - s.start + .9), 0);
   notes.push(`Camera: ${shots.length} zooms (only on steps marked zoom), wide and still ${Math.round(100 - zoomTime / info.duration * 100)} % of the demo.`);
   if (zoomTime / info.duration > .5) issues.push('The camera is zoomed more than half of the demo: mark fewer steps "zoom".');
+  const L = Number.isFinite(budget) && budget > 0 ? Math.min(info.duration, budget) : info.duration; // the demo's intended length
   const steps = plan.steps ?? [];
   // Explanations are measured by rhythm: one every ≤ 20 s on average, no silent stretch > 25 s, ≥ 2 per chapter.
   const times = [0, ...steps.map((s) => s.at).sort((a, b) => a - b), info.duration];
   const longestGap = Math.max(...times.slice(1).map((t, i) => t - times[i]));
-  notes.push(`Explanations: ${steps.length} steps over ${Math.round(info.duration)} s; longest stretch without one ${Math.round(longestGap)} s.`);
-  if (steps.length < info.duration / 20) issues.push(`Add on-screen explanations: at least ${Math.ceil(info.duration / 20)} steps for this demo.`);
-  if (longestGap > 25) issues.push(`A ${Math.round(longestGap)} s stretch of the demo has no explanation (max 25 s).`);
+  notes.push(`Explanations: ${steps.length} steps over ${Math.round(info.duration)} s${L < info.duration ? ` (demo meant to last ${Math.round(L)} s)` : ''}; longest stretch without one ${Math.round(longestGap)} s.`);
+  const needSteps = Math.ceil(L / 20);
+  if (steps.length < needSteps) issues.push(`Add on-screen explanations: ${needSteps - steps.length} more (at least ${needSteps} for a ${Math.round(L)} s demo). Pick important actions from actions.md.`);
+  // Gaps are only worth an extra step when the demo is not already over its intended length.
+  const gapAt = times.slice(1).findIndex((t, i) => t - times[i] === longestGap);
+  if (longestGap > 25 && info.duration <= L + 1) issues.push(`No explanation between ${clock(times[gapAt])} and ${clock(times[gapAt + 1])} of the demo (${Math.round(longestGap)} s, max 25 s): add a step for an action there (actions.md), or cut that stretch.`);
+  else if (longestGap > 25) notes.push(`Longest stretch without an explanation: ${Math.round(longestGap)} s (${clock(times[gapAt])}–${clock(times[gapAt + 1])}); fine while the demo is above its target, it shrinks when fitted.`);
   const chapters = [...(draft.chapters ?? [])].sort((a, b) => a.at - b.at);
   chapters.forEach((c, i) => { const n = steps.filter((s) => s.at >= c.at && s.at < (chapters[i + 1]?.at ?? Infinity)).length; if (n < 2) issues.push(`Chapter "${c.title}" needs at least 2 explanations.`); });
   const boxed = steps.filter((s) => s.box).length;
@@ -228,10 +235,10 @@ export function quality(job, draftIn, cleanup) {
   const outro = draft.outro ? compileScene(withEstimates(draft.outro), {id: 'outro', start: 0, assetName: (x) => x}) : {length: 0};
   const total = story.length / 30 + info.duration + outro.length / 30;
   const demoWords = [...steps, ...(draft.segments ?? [])].map((x) => x.voice?.text ?? '').join(' ').split(/\s+/).filter(Boolean).length;
-  const demoDensity = demoWords / WORDS_PER_SECOND / info.duration;
+  const demoSpeech = demoWords / WORDS_PER_SECOND, demoDensity = demoSpeech / L;
   notes.push(`Narration: about ${Math.round(est / total * 100)} % of the film spoken (demo ${Math.round(demoDensity * 100)} %).`);
-  if (demoDensity < .3) issues.push('The demo is too quiet: give more steps a short narration line (aim for 45–65 % speech).');
-  if (demoDensity > .75) issues.push('The demo narration is too dense: shorten lines.');
+  if (demoDensity < .3) issues.push(`The demo is too quiet: narration covers about ${Math.round(demoSpeech)} s of a ${Math.round(L)} s demo (${Math.round(demoDensity * 100)} %, aim for 45–65 %). Add about ${Math.round((.45 * L - demoSpeech) * WORDS_PER_SECOND)} words of narration to existing steps.`);
+  if (demoDensity > .75) issues.push(`The demo narration is too dense: about ${Math.round(demoSpeech)} s of speech for a ${Math.round(L)} s demo (${Math.round(demoDensity * 100)} %, max 75 %). Remove about ${Math.round((demoSpeech - .65 * L) * WORDS_PER_SECOND)} words, or fewer steps narrated.`);
   return {issues, notes};
 }
 

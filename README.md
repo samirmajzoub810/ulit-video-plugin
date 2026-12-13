@@ -95,7 +95,8 @@ your ElevenLabs plan.
 
 ## Make a video
 
-1. Create a folder for the video and put your recording in it (MP4).
+1. Create a folder for the video and put your recording in it (MP4). Recordings up to **9 minutes** are used whole; for a
+   longer one (a 1-hour meeting) Claude asks which part to use and can show you an overview picture with times.
 2. Open that folder in **HyperFrames Desktop** (as a project, see below) or in a terminal with `claude`.
 3. Ask:
 
@@ -186,7 +187,7 @@ Update the plugin later with `claude plugin marketplace update ulit`, then `clau
 
 ```text
 git clone https://github.com/samirmajzoub810/ulit-video-plugin.git && cd ulit-video-plugin
-bash bin/ulit selftest     # 35 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
+bash bin/ulit selftest     # 36 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
 bash bin/ulit setup        # tool check
 bash bin/ulit help         # workflow commands
 claude --plugin-dir .      # try local changes without installing

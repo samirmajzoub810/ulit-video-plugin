@@ -31,12 +31,14 @@ asks later, `/ulit-tutorial:setup hyperframes-off` / `hyperframes-on` (it applie
 ## 0. Ready?
 
 `bash "${CLAUDE_PLUGIN_ROOT}/bin/ulit" setup` checks Node, FFmpeg and the HyperFrames CLI (all in HyperFrames Desktop).
-Tell the user in one sentence what to install if something is missing. Then `start "<video>"`. Don't ask about voice or
+Tell the user in one sentence what to install if something is missing. Then `start "<video>"`. Recordings longer than 9
+minutes are refused (time and tokens): ask the user which part shows the workflow, offer `preview "<video>"` (one picture
+with times) to help them choose, then `start "<video>" --part 12:30-20:00`. Never pick the part yourself. Don't ask about voice or
 captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
 
 ## 1. Prepare the video → stop 1
 
-1. `analyze` (any length; crops to the product, skips camera-only parts, detects actions, transcribes the audio).
+1. `analyze` (crops to the product, skips camera-only parts, detects actions, transcribes the audio).
 2. Read `ulit-job/topics.md` and look at `overview-sheet.png` (one image). Choose **one workflow, end to end, in the
    user's order**; mention other topics in one line.
 3. `clean --focus <start-end> [--focus ...]` (leave out `--focus` when the whole recording is the workflow). Phase 1 of

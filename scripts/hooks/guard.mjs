@@ -13,6 +13,19 @@ import { existsSync } from 'node:fs';
 import { input, out, safe, jobForCommand, jobsIn } from './common.mjs';
 import { approvalEvidence, activeJobs, competingSkill, competingSkillFile, ulitIntent } from '../lib/workflow.mjs';
 
+// A shell command changes protected job state only when, within one command segment, a protected file is the target
+// of a redirect or the argument of a writing command. Reading it ("cat job.json 2>&1") or writing another file in the
+// same line is fine.
+const PROTECTED = String.raw`(?:job\.json|\.ulit[\\/][^\s"'|;&]*|plan-generated\.md)`;
+function writesJobState(cmd) {
+  for (const seg of String(cmd).split(/&&|\|\||[;|\n]/)) {
+    if (!new RegExp(PROTECTED).test(seg)) continue;
+    if (new RegExp(String.raw`(?:^|[^0-9&<])>>?\s*["']?[^\s"'|;&]*` + PROTECTED).test(seg)) return true; // > job.json (not 2>&1)
+    if (new RegExp(String.raw`\b(?:rm|del|mv|cp|tee|truncate|Remove-Item|Set-Content|Out-File|Add-Content|Move-Item|Copy-Item|Clear-Content)\b[^|;&]*` + PROTECTED, 'i').test(seg)) return true;
+    if (new RegExp(String.raw`\bsed\b[^|;&]*\s-i\b[^|;&]*` + PROTECTED).test(seg)) return true;
+  }
+  return false;
+}
 const decide = (decision, reason) => out({hookSpecificOutput: {hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason}});
 safe(async () => {
   const {tool_name: tool, tool_input: ti = {}, cwd} = await input();
@@ -59,8 +72,7 @@ safe(async () => {
   }
   if (!['Bash', 'PowerShell'].includes(tool)) return;
   const cmd = String(ti.command ?? '');
-  if (/(job\.json|\.ulit[\\/]|plan-generated\.md)/.test(cmd) && /(\brm\b|\bdel\b|Remove-Item|Set-Content|Out-File|Add-Content|Move-Item|Copy-Item|\bmv\b|\bcp\b|sed\s+-i|\btee\b|>)/.test(cmd))
-    return decide('deny', 'The video job state and the approval evidence are managed by ulit.mjs; do not change them by hand.');
+  if (writesJobState(cmd)) return decide('deny', 'The video job state and the approval evidence are managed by ulit.mjs; do not change them by hand.');
   if (/\b(build|render)\.mjs\b/.test(cmd) && !/\bulit(\.mjs)?\b/.test(cmd.replace(/ulit-node/g, '')) && /ulit-job|[\\/]project\b/.test(cmd))
     return decide('deny', 'Videos of a job are produced with "ulit.mjs produce" (it checks both approvals), not with build.mjs/render.mjs directly.');
   if (/(\bulit\.mjs\b|[\\/]bin[\\/]ulit\b)/.test(cmd) && /\bapprove\b/.test(cmd)) {

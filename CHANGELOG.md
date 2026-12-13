@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.0 — fixes from the end-to-end test, recording length limit
+Found in a real end-to-end run (HyperFrames Desktop's launch setup, 54-min Teams recording):
+- **Production plan showed wrong times** ("10:32", a "NaN" row, step times of the uncut demo): `plan` passed the wrong
+  object to the plan writer. It now passes the fitted demo with its fit report, and step times on the fitted demo.
+- **Quality checks fought the target duration**: the explanation-density rules were measured on the long uncut demo, so a
+  2:30 target forced 37 explanations whose narration made 2:30 impossible. With a target, the rules measure against the
+  demo's share of it; a long gap is only a blocker when the demo already fits. `qa` and `plan` judge the same way.
+- **Quality messages say what to change**: how many explanations or words to add or remove, and which stretch of the demo
+  has no explanation (Claude no longer has to read the plugin's code to find out).
+- **Guard refused harmless reads** (reading the job state with `2>&1`, or reading it and editing another file in the same
+  line): the check now looks, per command segment, for a protected file being the target of a write; reads are free.
+- **Recording length limit (9 min, `ULIT_MAX_MINUTES`)**: longer recordings are refused with a plain explanation;
+  `start --part a-b` cuts the chosen part (stream copy, instant) and `preview` makes one overview picture with times.
+  Keeps time and tokens predictable. Self-test 34 → 36 checks (earlier changelog counts were overstated).
+
 ## 0.12.3 — approvals: only a plain approval of what is waiting
 - Reported: "Is this approved?", "Approved, please trim the intro" and "I approve the production plan" (during cleanup
   review) each approved the cleaned demo. Root cause: approval was "an approval word and none of a few blocked words".

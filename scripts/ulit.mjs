@@ -13,14 +13,15 @@ import { overview, produce, hashFile, actionList, quality, normalize, voiceLines
 import { spawnSync } from 'node:child_process';
 import { proposeFocus, proofSheets, setPoint, verify, loadFocus } from './lib/focus.mjs';
 import { clock, parseRange } from './lib/vision.mjs';
-import { tools } from './lib/tools.mjs';
+import { tools, probe, ffmpeg } from './lib/tools.mjs';
+import { contactSheet, evenly } from './lib/sheet.mjs';
 import { actionTimeline } from './lib/actions.mjs';
 import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits, intentFile } from './lib/workflow.mjs';
 import { writePlan, USER_TEMPLATE } from './lib/plan.mjs';
 
 // The command is the first word that is not an option or an option's value (options may come first).
 const argv = process.argv.slice(2);
-const VALUED = new Set(['--narration', '--set', '--verify', '--emphasis', '--job', '--focus', '--duration', '--restore', '--remove', '--by', '--note', '--copy-to']);
+const VALUED = new Set(['--part', '--narration', '--set', '--verify', '--emphasis', '--job', '--focus', '--duration', '--restore', '--remove', '--by', '--note', '--copy-to']);
 const commandIndex = argv.findIndex((v, i) => !v.startsWith('--') && !VALUED.has(argv[i - 1]));
 const command = commandIndex >= 0 ? argv[commandIndex] : undefined;
 const rest = argv.filter((_, i) => i !== commandIndex);
@@ -47,6 +48,8 @@ function save(job, stage) {
 }
 // The project of the job folder: where the plugin's hooks keep the user's ULiT request (.ulit/intent.json).
 function releaseIntent() { try { rmSync(intentFile(resolve(jobDir, '..')), {force: true}); } catch { /* none */ } }
+// Recordings longer than this are not analysed whole (time and tokens): the user picks the part that shows the workflow.
+const MAX_SECONDS = Number(process.env.ULIT_MAX_MINUTES ?? 9) * 60;
 function fail(message) { console.error('\n✗ ' + message); process.exit(1); }
 // "2:30", "150", "2 min", "natural" (= no target: the film keeps the length of its content).
 function parseDuration(v) {
@@ -94,12 +97,44 @@ switch (command) {
     const video = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
     if (!video || !existsSync(video)) fail('Give the path of the demo video: start "<video.mp4>"');
     if (existsSync(jobFile) && !has('new')) fail('A job already exists in ' + jobDir + '. Use --job <folder> for another video, or --new to restart.');
-    mkdirSync(jobDir, {recursive: true});
     tools();
+    let info;
+    try { info = probe(video); } catch { fail('This file is not a readable video. Give the path of the demo recording (MP4).'); }
+    if (!(info.duration > 0)) fail('This video has no length (empty or damaged file).');
+    let source = resolve(video), original = null;
+    const part = flag('part') ? parseRange(flag('part')) : null;
+    if (part) {
+      const [a, b] = [Math.max(0, part[0]), Math.min(info.duration, part[1])];
+      if (!(b - a >= 2)) fail('The part must last at least 2 seconds and lie inside the recording (' + clock(info.duration) + ').');
+      if (b - a > MAX_SECONDS + .5) fail(`That part lasts ${clock(b - a)}; the limit is ${clock(MAX_SECONDS)}. Choose a shorter part.`);
+      mkdirSync(jobDir, {recursive: true});
+      source = join(jobDir, 'source-part.mp4');
+      // Stream copy: fast, no quality loss (starts on the nearest keyframe, at most a second or two early).
+      ffmpeg(['-y', '-ss', String(a), '-to', String(b), '-i', resolve(video), '-c', 'copy', '-avoid_negative_ts', 'make_zero', source]);
+      original = {file: resolve(video), from: +a.toFixed(2), to: +b.toFixed(2)};
+      console.log(`Using ${clock(a)}–${clock(b)} of the recording (${clock(b - a)}). Times in the cleanup refer to this part.`);
+    } else if (info.duration > MAX_SECONDS + .5) {
+      fail(`This recording lasts ${clock(info.duration)}. To keep the work fast and affordable, the plugin works on at most ${clock(MAX_SECONDS)} at a time. ` +
+        'Ask the user which part shows the workflow to explain, then: start "<video>" --part 12:30-20:00. To help them choose: preview "<video>" ' +
+        '(one picture with times). A meeting recording can also be split into several videos (--job <folder> for each).');
+    }
+    mkdirSync(jobDir, {recursive: true});
     // Voice or captions is a storytelling choice, asked at stop 2 (story-mode --narration), not here: cleanup uses neither.
-    save({source: resolve(video), created: new Date().toISOString(), approvals: {}, dir: jobDir}, 'started');
+    save({source, ...(original ? {original} : {}), created: new Date().toISOString(), approvals: {}, dir: jobDir}, 'started');
     releaseIntent(); // the job itself now marks the project as ULiT work
-    console.log('Job folder: ' + jobDir);
+    console.log(`Video: ${clock(original ? original.to - original.from : info.duration)} at ${info.width}×${info.height}. Job folder: ${jobDir}`);
+    break;
+  }
+  case 'preview': {
+    // One overview picture of a recording (24 frames with their times), to choose the part to use. No analysis, no job.
+    const video = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
+    if (!video || !existsSync(video)) fail('Give the path of the recording: preview "<video.mp4>"');
+    tools();
+    const info = probe(video);
+    const times = evenly([[0, info.duration]], 24);
+    const out = resolve('ulit-preview.png');
+    contactSheet(video, times, out, {columns: 6, tileWidth: 320, labels: times.map(clock)});
+    console.log(`Overview of ${clock(info.duration)}: ${out} (24 frames, each labelled with its time).`);
     break;
   }
   case 'analyze': {
@@ -179,7 +214,7 @@ switch (command) {
     const {draft} = story(job);
     const cleanup = JSON.parse(readFileSync(join(job.dir, 'cleanup.json'), 'utf8'));
     const fitted = fitFor(job, draft, cleanup);
-    const q = quality(job, draft, fitted.timeline);
+    const q = quality(job, draft, fitted.timeline, {budget: fitted.fit?.budget});
     if (q.issues.length) fail('Fix these before showing the plan to the user:\n- ' + q.issues.join('\n- ') + '\n' + q.notes.join('\n'));
     if (!job.narration) fail('Ask the user first: "Do you want a voice narration, or captions only?" Then: narration elevenlabs | narration none.');
     if (!draft.concept) fail('story.json needs a "concept": two or three sentences describing the storytelling idea for the user.');
@@ -189,7 +224,9 @@ switch (command) {
       fail(`The user edited production-plan.md by hand (${edits.changes.length} changed line(s), listed in ${writePlanEdits(job.dir, edits)}). ` +
         'Carry each change into story.json, then run "plan --edits-applied" (their edited document is kept in storytelling/versions/).');
     job.planStartedAt ??= new Date().toISOString();
-    const r = writePlan(job, draft, cleanup, fitted.fit && fitted);
+    // The plan shows the demo as it will be: the fitted timeline (with its fit report), step times on that timeline.
+    const shown = fitted.fit ? {...fitted.timeline, fit: fitted.fit} : null;
+    const r = writePlan(job, normalize(draft, fitted.timeline), cleanup, shown);
     console.log(`Production plan (version ${r.version}, about ${clock(r.total)}): ${r.file}\n` + q.notes.join('\n'));
     if (fitted.fit) {
       const f = fitted.fit;
@@ -241,7 +278,8 @@ switch (command) {
     if (!existsSync(join(job.dir, 'cleanup.json'))) fail('Run clean first.');
     const {draft} = story(job);
     const cleanup = JSON.parse(readFileSync(join(job.dir, 'cleanup.json'), 'utf8'));
-    const q = quality(job, draft, cleanup);
+    const fitted = fitFor(job, draft, cleanup); // the same judgement as "plan": the demo as it will be, against its target
+    const q = quality(job, draft, fitted.timeline, {budget: fitted.fit?.budget});
     console.log(q.notes.join('\n') + (q.issues.length ? '\n\nTo fix:\n- ' + q.issues.join('\n- ') : '\n\nAll checks passed.'));
     if (q.issues.length) process.exitCode = 2;
     break;
@@ -327,7 +365,8 @@ Until then the video can be made with captions only: ulit.mjs narration none`);
   }
   default:
     console.log(`Commands (all accept --job <folder>, default ./ulit-job):
-  start "<video.mp4>"            create a job
+  start "<video.mp4>" [--part 12:30-20:00]   create a job (recordings over ${clock(MAX_SECONDS)}: choose a part)
+  preview "<video.mp4>"          one overview picture with times, to choose the part of a long recording
   narration none|elevenlabs      voice or captions only (asked at stop 2; change it any time before produce)
   voice-status                   is Claude Code connected to ElevenLabs (MCP) or is an API key set?
   voice-lines                    the narration lines to generate with ElevenLabs (after story approval)

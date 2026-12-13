@@ -381,6 +381,24 @@ check('Desktop: the overlap offer is made once inside Desktop, remembered, and r
   writeFileSync(join(home, 'desktop.json'), '{}');
   if (offered('hello once more')) throw new Error('offered although the plugins are off');
 });
+check('hooks: shell commands may read the job state; only writing it is refused', () => {
+  const bash = (command) => decision(hook('guard', {tool_name: 'Bash', cwd: project, tool_input: {command}}));
+  for (const c of ['cat ulit-job/job.json 2>&1', 'cat ulit-job/job.json; sed -i s/a/b/ notes.txt', 'tail -3 .ulit/turns.jsonl 2>/dev/null'])
+    if (bash(c)) throw new Error('refused a read: ' + c);
+  for (const c of ['echo x > ulit-job/job.json', 'rm ulit-job/job.json', 'sed -i s/a/b/ ulit-job/job.json', 'echo x >> .ulit/turns.jsonl'])
+    if (bash(c) !== 'deny') throw new Error('allowed a write: ' + c);
+});
+check('start: recordings over the length limit need a part; the part is cut and used', () => {
+  const dir = join(tmp, 'limit-project');
+  mkdirSync(dir, {recursive: true});
+  const run = (...args) => spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'ulit.mjs'), ...args],
+    {cwd: dir, encoding: 'utf8', env: {...process.env, ULIT_MAX_MINUTES: '0.05'}}); // 3 s limit for the test video
+  const whole = run('start', video);
+  if (whole.status === 0 || !/at most 0:03/.test(whole.stderr + whole.stdout)) throw new Error('long recording accepted: ' + whole.stdout + whole.stderr);
+  const part = run('start', video, '--part', '0:01-0:03');
+  const job = JSON.parse(readFileSync(join(dir, 'ulit-job', 'job.json'), 'utf8'));
+  if (part.status !== 0 || !job.source.endsWith('source-part.mp4') || !existsSync(job.source) || job.original?.from !== 1) throw new Error(part.stdout + part.stderr);
+});
 check('hooks: job state and generated plan cannot be edited by hand', () => {
   for (const file_path of [join(project, 'ulit-job', 'job.json'), join(project, '.ulit', 'turns.jsonl'), join(project, 'storytelling', 'production-plan.md')])
     if (hook('guard', {tool_name: 'Write', cwd: project, tool_input: {file_path}})?.hookSpecificOutput?.permissionDecision !== 'deny') throw new Error(file_path);
