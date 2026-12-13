@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.3 — approvals: only a plain approval of what is waiting
+- Reported: "Is this approved?", "Approved, please trim the intro" and "I approve the production plan" (during cleanup
+  review) each approved the cleaned demo. Root cause: approval was "an approval word and none of a few blocked words".
+  Now it is an allow-list: a message counts only if every word is an approval word, a polite filler, a "carry on" word
+  or the name of a deliverable; questions never count; a message naming the other deliverable leaves it pending (the
+  hook says so); Desktop's appended "[ability …]" text is ignored. Anything else → Claude asks the user to confirm.
+- The negation list now matches whole words only ("ne" no longer matches "next", "pas" no longer "passons").
+- The approve command (fallback) applies the same target check. Regression cases fail on 0.12.2 and pass now.
+
 ## 0.12.2 — fixes from review
 - **A refusal no longer counts as approval.** "I have not approved it yet", "I haven't approved it", "never approved",
   "je ne valide pas", "je n'approuve pas" were read as approval (the negation list only knew "not yet", "no", "don't")

@@ -171,6 +171,10 @@ const {looksLikeApproval} = await import('./lib/workflow.mjs');
 check('approval reading: clear replies yes, feedback and instructions no', () => {
   const cases = [['approved', true], ['yes, go ahead', true], ['je valide', true], ['looks good but remove the intro', false],
     ['I have not approved it yet', false], ['I haven’t approved it', false], ['never approved that', false], ['je ne valide pas', false], ["je n'approuve pas", false],
+    ['Is this approved?', false], ['Approved, please trim the intro', false], ['approved, thanks!', true], ['c\'est bon, merci', true],
+    ['perfect, approved [ability "Storyboard": before animating, follow the storyboard skill]', true],
+    ["Approved, let's move on to the story", true], ['yes approved, next step please', true], ['approved, passons à la suite', true],
+    ['approved, can you trim the intro', false],
     ['no, change the voice', false], ['Mark the plan as accepted by running: node x/ulit.mjs approve story.', false], ['/ulit-tutorial:approve', true]];
   const wrong = cases.filter(([t, e]) => looksLikeApproval(t) !== e);
   if (wrong.length) throw new Error(wrong.map(([t]) => t).join(' | '));
@@ -247,11 +251,22 @@ check('auto-approval: a clear approval of the cleaned demo is recorded and the j
 check('auto-approval: vague replies and revision requests leave the cleaned demo pending', () => {
   const dir = reviewProject('auto-vague', 'cleanup-review');
   for (const text of ['ok', 'hmm, let me think', 'nice', 'looks good but remove the intro', 'approved, but change the part at 2:10', 'no, shorter please',
-    'I have not approved it yet', 'I did not approve this', 'je ne valide pas encore']) {
+    'I have not approved it yet', 'I did not approve this', 'je ne valide pas encore',
+    'Is this approved?', 'Approved, please trim the intro', 'I approve the production plan']) {
     say(dir, text);
     const j = readJob(dir);
     if (j.stage !== 'cleanup-review' || j.approvals.cleanup) throw new Error('advanced on: ' + text);
   }
+});
+check('auto-approval: an approval must name what is waiting (or nothing); naming the other deliverable stays pending', () => {
+  const demo = reviewProject('target-demo', 'cleanup-review');
+  say(demo, 'I approve the cleaned demo');
+  if (readJob(demo).stage !== 'story-choice') throw new Error('naming the cleaned demo did not approve it');
+  const plan = reviewProject('target-plan', 'plan-review');
+  const note = say(plan, 'I approve the cleaned demo');
+  if (readJob(plan).stage !== 'plan-review' || !/what is waiting for approval is the production plan/.test(note)) throw new Error('approved the plan from a cleanup approval: ' + note.slice(0, 160));
+  say(plan, 'je valide le plan de production');
+  if (readJob(plan).stage !== 'plan-approved') throw new Error('naming the production plan did not approve it');
 });
 check('auto-approval: the current production plan is recorded with its settings; "yes, go ahead" works', () => {
   const dir = reviewProject('auto-plan', 'plan-review');

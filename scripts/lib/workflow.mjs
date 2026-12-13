@@ -175,20 +175,48 @@ export function turnsSince(project, iso) {
 
 const YES = /(^|\b)(approved?|approve it|i approve|yes|yep|ok(ay)?|looks? good|good to go|go ahead|perfect|great|validated?|confirm(ed)?|that's fine|fine by me|let'?s go|ship it|oui|d'accord|je valide|valid[ée]|parfait|c'est bon|ça me va|vas-y|go)\b/i;
 // Change requests and any negation ("not approved", "I haven't", "never", "je ne valide pas") cancel an approval word.
-const NOT = /\b(but|however|except|change|modify|remove|replace|instead|not|never|nope|wait|no\b|\w+n['’]t|shorter|longer|add|fix|redo|reject|refuse|disapprove|mais|sauf|change[rz]?|modifie[rz]?|retire[rz]?|ajoute[rz]?|pas|ne|n['’]\w+|jamais|non\b|refuse[rz]?)/i;
+const NOT = /(?<![\p{L}\p{N}])(but|however|except|change|modify|remove|replace|instead|not|never|nope|wait|no\b|\w+n['’]t|shorter|longer|add|fix|redo|reject|refuse|disapprove|mais|sauf|change[rz]?|modifie[rz]?|retire[rz]?|ajoute[rz]?|pas|ne|n['’]\w+|jamais|non\b|refuse[rz]?)(?![\p{L}\p{N}])/iu; // whole words only ("ne" is not "next")
 
 // For automatic recording, the words must name the approval explicitly: a bare "ok" or "yes" may answer something else.
 const EXPLICIT = /(^|\b)(approved?|i approve|approve it|go ahead|looks? good|good to go|ship it|validated?|je valide|valid[ée]e?|c'est bon|ça me va|parfait|perfect|let'?s go|on y va)\b/i;
 export const isExplicitApproval = (text) => looksLikeApproval(text) && EXPLICIT.test(String(text));
 
-// A short, clear reply ("approved", "yes, go ahead", "je valide"), judged without code, commands and paths: an
-// instruction that merely mentions "approve" in a command is not the user's approval.
+// The words of a message as the user wrote them: without code, paths, commands, and the "[ability …]" text HyperFrames
+// Desktop may append.
+function plainWords(text) {
+  return String(text).replace(/\[ability "[^"]*"(?::[^\]]*)?\]/g, ' ').replace(/```[\s\S]*?```|`[^`]*`/g, ' ')
+    .replace(/\S*[\\/]\S*/g, ' ').replace(/\b\S+\.(mjs|js|json|md|mp4)\b/gi, ' ').replace(/\bapprove\s+(cleanup|story)\b/gi, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+// What an approval may consist of: approval words, polite fillers and the name of a deliverable — nothing else. A message
+// with anything more ("approved, please trim the intro") is not a plain approval: Claude asks the user to confirm.
+const APPROVAL_VOCAB = new Set((
+  'yes yeah yep yup ok okay sure fine good great perfect nice cool super top excellent awesome brilliant ' +
+  'thanks thank thx cheers please much a lot so very really now all set done ready and ' +
+  'looks look approved approve approval confirm confirmed validate validated go ahead lets let\'s ship it to me for us i we ' +
+  'this that the is it\'s everything version v ' +
+  'cleaned demo cleanup clean video recording production plan story storytelling script ' +
+  'oui d\'accord daccord je j\'ai valide validé validée valider approuve approuvé approuvée merci beaucoup c\'est bon ça va ' +
+  'parfait très tres bien nickel génial le la les du de ce cette mon ma vidéo démo nettoyée nettoyage scénario ' +
+  // carrying on: "approved, let's move on to the story", "c'est bon, on peut continuer"
+  'continue proceed move on next step start with you can onward forward ' +
+  'continuer continue continuons suite étape suivante passer passe passons on peut tu vous allons-y allons allez y à au aux et').split(' '));
 export function looksLikeApproval(text) {
   const t = String(text).trim();
   if (/^\/ulit[-\w]*:approve\b/i.test(t)) return true;
-  const plain = t.replace(/```[\s\S]*?```|`[^`]*`/g, ' ').replace(/\S*[\\/]\S*/g, ' ').replace(/\b\S+\.(mjs|js|json|md|mp4)\b/gi, ' ')
-    .replace(/\bapprove\s+(cleanup|story)\b/gi, ' ').replace(/\s+/g, ' ').trim();
-  return plain.length > 0 && plain.length <= 160 && YES.test(plain) && !NOT.test(plain);
+  const plain = plainWords(t);
+  if (!plain || plain.length > 160 || !YES.test(plain) || NOT.test(plain)) return false;
+  if (/\?/.test(plain) || /^(is|are|was|did|does|do|can|could|should|shall|will|would|have|has|est-ce|c'est-tu)\b/i.test(plain)) return false; // a question
+  const words = plain.toLowerCase().replace(/[’]/g, "'").split(/[^\p{L}\p{N}']+/u).map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean);
+  return words.every((w) => APPROVAL_VOCAB.has(w) || /^v?\d+$/.test(w));
+}
+
+// Which deliverable a message names, if any: the cleaned demo, the production plan, both, or none (null).
+export function approvalTarget(text) {
+  const p = plainWords(text).toLowerCase();
+  const cleanup = /\b(clean(ed|up)?|demo|démo|recording|nettoy\w*|enregistrement)\b/.test(p);
+  const story = /\b(plan|production|story|storytelling|script|scénario)\b/.test(p);
+  return cleanup && story ? 'both' : cleanup ? 'cleanup' : story ? 'story' : null;
 }
 
 // The user's approval for the current review: a real user message after the deliverable was presented (stage entered),
@@ -296,5 +324,8 @@ export function approvalEvidence(job, {hooksActive = false} = {}) {
   const turns = turnsSince(project, since) ?? (hooksActive ? [] : null);
   if (turns === null) return {hooks: false};
   const last = turns.at(-1);
-  return {hooks: true, turn: last && looksLikeApproval(last.text) ? last : null, latest: last ?? null};
+  // The approval must be for what is waiting: "I approve the production plan" does not approve the cleaned demo.
+  const target = last ? approvalTarget(last.text) : null;
+  const fits = !target || target === reviewOf(job.stage);
+  return {hooks: true, turn: last && looksLikeApproval(last.text) && fits ? last : null, latest: last ?? null};
 }

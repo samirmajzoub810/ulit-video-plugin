@@ -4,7 +4,7 @@
 import { input, out, safe, jobsIn } from './common.mjs';
 import { STAGES, isRealUserText, recordTurn, looksLikeApproval, isExplicitApproval, activeJobs, looksLikeTutorialRequest,
   reviewOf, approvalEvidence, recordApproval, versionMentioned, planEdits, writePlanEdits, markIntent, ulitIntent, abilitiesIn,
-  CONFLICTING_ABILITIES, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER } from '../lib/workflow.mjs';
+  CONFLICTING_ABILITIES, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER, approvalTarget } from '../lib/workflow.mjs';
 
 const STEER = 'Use the skill ulit-tutorial:ulit-demo-to-video (plugin ulit-tutorial) for this recording. Do not plan, cut or ' +
   'produce it with HyperFrames\' own video skills (moment-film, storyboard, reverse-any-video, viral-clone, style-sampling, ' +
@@ -20,6 +20,10 @@ function autoApprove(jobs, prompt) {
   if (waiting.length > 1) return 'Several videos are waiting for approval in this project, so nothing was recorded: ask the user which one they approve.';
   const job = waiting[0], what = reviewOf(job.stage);
   const label = what === 'cleanup' ? 'cleaned demo' : 'production plan';
+  const target = approvalTarget(prompt);
+  if (target && target !== what)
+    return target === 'both' ? `The user's message names both the cleaned demo and the production plan, but only the ${label} is waiting: nothing was recorded. Ask which one they approve.`
+      : `The user approved the ${target === 'cleanup' ? 'cleaned demo' : 'production plan'}, but what is waiting for approval is the ${label}: nothing was recorded. Tell them, and ask about the ${label}.`;
   const named = versionMentioned(prompt);
   if (what === 'story' && named !== null && named !== job.planVersion)
     return `The user approved version ${named}, but the current production plan is version ${job.planVersion ?? '?'}: nothing was recorded. Tell them which version is current and what changed, and ask again.`;

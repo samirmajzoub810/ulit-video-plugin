@@ -50,8 +50,9 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
    shows, what was removed and why. Ask them to watch it
    and say what to restore, remove or change. Feedback → `adjust --restore 31:40-32:10 --remove 35:00-35:45` (original
    times, see `cleanup.md`) → present again. When they approve in their own words ("approved", "je valide"), the
-   plugin records the approval itself; you only confirm it and continue (a bare "ok"/"yes" is not recorded: ask them to
-   confirm explicitly).
+   plugin records the approval itself; you only confirm it and continue. Only a plain approval of what is waiting is
+   recorded: a bare "ok"/"yes", a question, an approval mixed with a request ("approved, please trim the intro" → do the
+   change and present again) or one naming the other deliverable is not; ask them to confirm explicitly.
 
 ## 2. Storytelling → stop 2 → production plan → stop 3
 
