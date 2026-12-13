@@ -216,6 +216,60 @@ check('hooks: a tutorial request is steered to the ULiT workflow, other messages
   if (wrong.length) throw new Error(wrong.join(' | '));
   if (existsSync(join(fresh, '.ulit'))) throw new Error('recorded words without a job');
 });
+// Automatic approval: the message hook records an explicit approval of the current version in job.json by itself.
+const {hashFile: hashOf, planFingerprint} = await import('./lib/workflow.mjs');
+const readJob = (dir) => JSON.parse(readFileSync(join(dir, 'ulit-job', 'job.json'), 'utf8'));
+function reviewProject(name, stage) {
+  const dir = join(tmp, name), job = join(dir, 'ulit-job');
+  mkdirSync(join(dir, 'storytelling'), {recursive: true}); mkdirSync(job, {recursive: true});
+  writeFileSync(join(job, 'cleanup.md'), ''); writeFileSync(join(job, 'cleanup.json'), '{"spans":[]}');
+  const data = {stage, stageAt: new Date(Date.now() - 60000).toISOString(), approvals: {}, narration: 'none', targetDuration: 120};
+  if (stage === 'plan-review') {
+    writeFileSync(join(job, 'story.json'), '{"title":"t"}');
+    writeFileSync(join(dir, 'storytelling', 'production-plan.md'), '# plan v3');
+    data.approvals.cleanup = {hash: hashOf(join(job, 'cleanup.json'))};
+    data.planOf = planFingerprint({...data, dir: job}); data.planVersion = 3;
+  }
+  writeFileSync(join(job, 'job.json'), JSON.stringify(data));
+  return dir;
+}
+const say = (dir, prompt) => hook('prompt', {cwd: dir, prompt})?.hookSpecificOutput?.additionalContext ?? '';
+check('auto-approval: a clear approval of the cleaned demo is recorded and the job advances', () => {
+  const dir = reviewProject('auto-cleanup', 'cleanup-review');
+  const note = say(dir, 'approved');
+  const j = readJob(dir);
+  if (j.stage !== 'story-choice' || j.approvals.cleanup?.hash !== hashOf(join(dir, 'ulit-job', 'cleanup.json')) || j.approvals.cleanup.note !== 'approved' || !/recorded/.test(note))
+    throw new Error(JSON.stringify({stage: j.stage, approvals: j.approvals, note}));
+});
+check('auto-approval: vague replies and revision requests leave the cleaned demo pending', () => {
+  const dir = reviewProject('auto-vague', 'cleanup-review');
+  for (const text of ['ok', 'hmm, let me think', 'nice', 'looks good but remove the intro', 'approved, but change the part at 2:10', 'no, shorter please']) {
+    say(dir, text);
+    const j = readJob(dir);
+    if (j.stage !== 'cleanup-review' || j.approvals.cleanup) throw new Error('advanced on: ' + text);
+  }
+});
+check('auto-approval: the current production plan is recorded with its settings; "yes, go ahead" works', () => {
+  const dir = reviewProject('auto-plan', 'plan-review');
+  say(dir, 'yes, go ahead');
+  const j = readJob(dir);
+  if (j.stage !== 'plan-approved' || !j.approvals.story?.planHash || !j.approvals.story.settings || j.approvals.story.planVersion !== 3) throw new Error(JSON.stringify(j));
+});
+check('auto-approval: an older plan version, or a plan out of date with its data or settings, stays pending', () => {
+  const older = reviewProject('auto-older', 'plan-review');
+  const note = say(older, 'I approve version 2');
+  if (readJob(older).stage !== 'plan-review' || !/version 3/.test(note)) throw new Error('older version: ' + note);
+  const stale = reviewProject('auto-stale', 'plan-review');
+  writeFileSync(join(stale, 'ulit-job', 'story.json'), '{"title":"changed after the plan was written"}');
+  if (readJob(stale).stage !== 'plan-review' || (say(stale, 'approved'), readJob(stale).stage) !== 'plan-review') throw new Error('stale plan data approved');
+  const settings = reviewProject('auto-settings', 'plan-review');
+  const j = readJob(settings); j.targetDuration = 300; writeFileSync(join(settings, 'ulit-job', 'job.json'), JSON.stringify(j));
+  const note2 = say(settings, 'approved');
+  if (readJob(settings).stage !== 'plan-review' || !/duration changed/.test(note2)) throw new Error('changed settings approved: ' + note2);
+  const current = reviewProject('auto-current-version', 'plan-review');
+  say(current, 'approved, version 3');
+  if (readJob(current).stage !== 'plan-approved') throw new Error('current version named explicitly was not recorded');
+});
 check('hooks: job state and generated plan cannot be edited by hand', () => {
   for (const file_path of [join(project, 'ulit-job', 'job.json'), join(project, '.ulit', 'turns.jsonl'), join(project, 'storytelling', 'production-plan.md')])
     if (hook('guard', {tool_name: 'Write', cwd: project, tool_input: {file_path}})?.hookSpecificOutput?.permissionDecision !== 'deny') throw new Error(file_path);

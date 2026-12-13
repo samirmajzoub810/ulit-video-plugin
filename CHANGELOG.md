@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0 — approvals recorded automatically
+- When the user explicitly approves the current version in chat ("approved", "go ahead", "je valide"…), the message
+  hook records the approval in `job.json` itself (same rules as `approve`, now shared in `lib/workflow.mjs`) and
+  advances the stage; Claude no longer has to remember a command. A bare "ok"/"yes", vague replies, revision requests,
+  several jobs waiting, and approvals naming an older plan version are not recorded.
+- `plan` records what the document was generated from (story.json, voice/captions and duration, version number). An
+  approval of a plan out of date with any of these is refused, and `produce`/`voice-lines` refuse when voice or duration
+  changed after approval (also closes the `story-mode`/`narration` after-approval gap).
+- `approve` stays as a fallback where hooks don't run. Self-test 22 → 26 checks.
+
 ## 0.10.1 — voice or captions asked at the storytelling stop
 - The voice/captions question moved from the start of the job to stop 2 (`story-mode … --narration none|elevenlabs`),
   with the other storytelling choices: cleanup uses neither. `plan` asks for it if it is missing.

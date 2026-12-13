@@ -1,11 +1,34 @@
-// UserPromptSubmit: record the user's own words (evidence for approvals), remind Claude of the current stage, and steer
-// a request for a tutorial to the ULiT workflow instead of HyperFrames' own video skills.
+// UserPromptSubmit: record the user's own words (evidence for approvals), record an explicit approval of the current
+// version directly in job.json (no command from Claude needed), remind Claude of the current stage, and steer a request
+// for a tutorial to the ULiT workflow instead of HyperFrames' own video skills.
 import { input, out, safe, jobsIn } from './common.mjs';
-import { STAGES, isRealUserText, recordTurn, looksLikeApproval, activeJobs, looksLikeTutorialRequest } from '../lib/workflow.mjs';
+import { STAGES, isRealUserText, recordTurn, looksLikeApproval, isExplicitApproval, activeJobs, looksLikeTutorialRequest,
+  reviewOf, approvalEvidence, recordApproval, versionMentioned } from '../lib/workflow.mjs';
 
 const STEER = 'Use the skill ulit-tutorial:ulit-demo-to-video (plugin ulit-tutorial) for this recording. Do not plan, cut or ' +
   'produce it with HyperFrames\' own video skills (moment-film, storyboard, reverse-any-video, viral-clone, style-sampling, ' +
   'slideshow…); the hyperframes reference skills may still be read for composition rules.';
+
+// The user's message approves the deliverable waiting for review: record it now, with the same rules as "approve".
+// Returns a note for Claude, or null when the message is not an approval.
+function autoApprove(jobs, prompt) {
+  const waiting = jobs.filter((j) => reviewOf(j.stage));
+  if (!waiting.length || !looksLikeApproval(prompt)) return null;
+  if (!isExplicitApproval(prompt))
+    return 'The user\'s reply may be an approval but is not explicit, so nothing was recorded. Ask them to confirm in their own words (for example "approved").';
+  if (waiting.length > 1) return 'Several videos are waiting for approval in this project, so nothing was recorded: ask the user which one they approve.';
+  const job = waiting[0], what = reviewOf(job.stage);
+  const label = what === 'cleanup' ? 'cleaned demo' : 'production plan';
+  const named = versionMentioned(prompt);
+  if (what === 'story' && named !== null && named !== job.planVersion)
+    return `The user approved version ${named}, but the current production plan is version ${job.planVersion ?? '?'}: nothing was recorded. Tell them which version is current and what changed, and ask again.`;
+  const ev = approvalEvidence(job, {hooksActive: true});
+  if (!ev.turn) return null;
+  const r = recordApproval(job, what, {turn: ev.turn});
+  if (!r.ok) return `The user approved the ${label}, but it could not be recorded: ${r.reason}. Do that first, present the current version again and ask.`;
+  return `The user approved the ${label} in their own words; the plugin recorded it in job.json (stage now "${r.stage}"). ` +
+    'Do not run "approve" — it is done. Confirm it in one sentence and continue with the next step.';
+}
 
 safe(async () => {
   const {prompt, cwd} = await input();
@@ -19,14 +42,14 @@ safe(async () => {
     return;
   }
   recordTurn(cwd, prompt);
+  const approval = autoApprove(jobs, prompt);
   const notes = jobs.map((j) => {
     const st = STAGES[j.stage] ?? {};
     let line = `- ${j.dir}: stage "${j.stage}". Next: ${st.next ?? 'run status'}`;
-    if (st.review && looksLikeApproval(prompt)) line += `\n  The user's message reads as approval of the ${st.review === 'cleanup' ? 'cleaned demo' : 'production plan'}: run "approve ${st.review}".`;
-    else if (st.review) line += `\n  If the message asks for changes, apply them and present the new version; do not approve.`;
+    if (st.review && !approval) line += `\n  If the message asks for changes, apply them and present the new version; do not approve.`;
     if (st.ask) line += `\n  Their message may answer the pending question (${st.waiting}).`;
     return line;
   });
-  out({hookSpecificOutput: {hookEventName: 'UserPromptSubmit', additionalContext: 'ULiT video workflow:\n' + notes.join('\n') +
-    (activeJobs(jobs).length ? '\n' + STEER : '')}});
+  out({hookSpecificOutput: {hookEventName: 'UserPromptSubmit', additionalContext: 'ULiT video workflow:\n' +
+    (approval ? approval + '\n' : '') + notes.join('\n') + (activeJobs(jobs).length ? '\n' + STEER : '')}});
 });

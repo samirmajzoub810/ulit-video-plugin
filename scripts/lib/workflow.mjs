@@ -1,18 +1,19 @@
 // Shared workflow rules: stages, where things live in the user's project, and evidence of the user's approval.
 // Used by ulit.mjs and by the plugin hooks (scripts/hooks/*), so both apply exactly the same rules.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 
 export const STAGES = {
   started: {next: 'Run: analyze'},
   analyzed: {next: 'Choose what the video should show (topics.md, one contact sheet), then run: clean --focus start-end ...'},
   'cleanup-review': {review: 'cleanup', waiting: 'the user\'s review of the cleaned demo (cleaned.mp4, cleanup.md)',
-    next: 'Present cleaned.mp4 (length, what it shows, what was left out) and ask for changes or approval. Feedback: adjust --restore/--remove. Approval: approve cleanup (only after the user says so).'},
+    next: 'Present cleaned.mp4 (length, what it shows, what was left out) and ask for changes or approval. Feedback: adjust --restore/--remove. Approval: when the user approves in their own words ("approved"), the plugin records it automatically — no command (approve cleanup is only a fallback without hooks).'},
   'story-choice': {ask: true, waiting: 'the user\'s choices: who writes the storytelling, voice or captions, and how long the final film should be',
     next: 'Ask the user three things: "Do you want to write the storytelling and narration yourself, or should I create it from the video?", "Do you want a voice narration, or captions only?" and "How long should the final video be? (the cleaned demo is <length>; or keep its natural length)". Then: story-mode claude|user --narration none|elevenlabs --duration <m:ss|natural>. If voice: voice-status (only then is ElevenLabs checked).'},
   'plan-draft': {next: 'Write the plan (product-context.md, story.json with concept/chapters/steps; ulit-story-concept skill), verify elements with focus, then: plan. If the user writes it: wait for storytelling/my-story.md, then convert it.'},
   'plan-review': {review: 'story', waiting: 'the user\'s review of the production plan (storytelling/production-plan.md)',
-    next: 'Present the production plan (scenario, the duration budget and what is sped up or shortened to fit, opening, chapters, narration) and ask for changes or approval. If the target cannot be reached without losing steps, present the options from the plan and let the user choose (duration <m:ss>, shorter opening, or leaving a chapter out). Feedback: edit story.json, run plan again (a new version is kept). Approval: approve story (only after the user says so).'},
+    next: 'Present the production plan (scenario, the duration budget and what is sped up or shortened to fit, opening, chapters, narration) and ask for changes or approval. If the target cannot be reached without losing steps, present the options from the plan and let the user choose (duration <m:ss>, shorter opening, or leaving a chapter out). Feedback: edit story.json, run plan again (a new version is kept). Approval: when the user approves the current version in their own words, the plugin records it automatically — no command (approve story is only a fallback without hooks).'},
   'plan-approved': {next: 'Narration (if voice): voice-lines, then produce. Captions only: produce.'},
   done: {next: 'Show the user final.mp4. Changes: edit story.json → plan → approval → produce.'},
 };
@@ -101,6 +102,10 @@ export function turnsSince(project, iso) {
 const YES = /(^|\b)(approved?|approve it|i approve|yes|yep|ok(ay)?|looks? good|good to go|go ahead|perfect|great|validated?|confirm(ed)?|that's fine|fine by me|let'?s go|ship it|oui|d'accord|je valide|valid[ée]|parfait|c'est bon|ça me va|vas-y|go)\b/i;
 const NOT = /\b(but|however|except|change|modify|remove|replace|instead|not yet|wait|no\b|don'?t|shorter|longer|add|fix|redo|mais|sauf|change[rz]?|modifie[rz]?|retire[rz]?|ajoute[rz]?|pas encore|non\b)/i;
 
+// For automatic recording, the words must name the approval explicitly: a bare "ok" or "yes" may answer something else.
+const EXPLICIT = /(^|\b)(approved?|i approve|approve it|go ahead|looks? good|good to go|ship it|validated?|je valide|valid[ée]e?|c'est bon|ça me va|parfait|perfect|let'?s go|on y va)\b/i;
+export const isExplicitApproval = (text) => looksLikeApproval(text) && EXPLICIT.test(String(text));
+
 // A short, clear reply ("approved", "yes, go ahead", "je valide"), judged without code, commands and paths: an
 // instruction that merely mentions "approve" in a command is not the user's approval.
 export function looksLikeApproval(text) {
@@ -114,6 +119,66 @@ export function looksLikeApproval(text) {
 // The user's approval for the current review: a real user message after the deliverable was presented (stage entered),
 // that reads as approval, not already used for an earlier approval.
 // hooksActive: called from a hook (the hooks are certainly running), so a missing evidence file means "no answer yet".
+export const hashText = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
+export const hashFile = (file) => createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 16);
+
+// --- Approvals: one rule set for the message hook (automatic) and the approve command (fallback) ----------------------
+// What a production plan was generated from: the plan data and the production settings that change the film.
+export const settingsOf = (job) => hashText(JSON.stringify({narration: job.narration ?? null, duration: job.targetDuration ?? null}));
+export function planFingerprint(job) {
+  const story = join(job.dir, 'story.json');
+  return {story: existsSync(story) ? hashFile(story) : null, settings: settingsOf(job)};
+}
+export function saveJob(job, stage) {
+  if (stage && stage !== job.stage) job.stageAt = new Date().toISOString();
+  if (stage) job.stage = stage;
+  job.updated = new Date().toISOString();
+  const {dir, ...data} = job;
+  writeFileSync(join(dir, 'job.json'), JSON.stringify(data, null, 1));
+}
+const REVIEW = {cleanup: {stage: 'cleanup-review', file: 'cleanup.json', next: 'story-choice', label: 'cleaned demo'},
+  story: {stage: 'plan-review', file: 'story.json', next: 'plan-approved', label: 'production plan'}};
+export const reviewOf = (stage) => Object.keys(REVIEW).find((k) => REVIEW[k].stage === stage) ?? null;
+
+// Why an approval of the current version cannot be recorded now (null = it can).
+export function approvalBlock(job, what) {
+  const r = REVIEW[what];
+  if (!r) return 'unknown approval "' + what + '"';
+  if (job.stage !== r.stage) return `nothing is waiting for that approval (stage: ${job.stage})`;
+  const file = join(job.dir, r.file);
+  if (!existsSync(file)) return r.file + ' is missing';
+  if (what === 'story') {
+    const c = job.approvals?.cleanup;
+    if (!c || !existsSync(join(job.dir, 'cleanup.json')) || c.hash !== hashFile(join(job.dir, 'cleanup.json'))) return 'the cleaned demo is not approved in its current version';
+    if (!existsSync(join(storytellingDir(job.dir), 'production-plan.md'))) return 'the production plan has not been written yet';
+    const now = planFingerprint(job), was = job.planOf ?? {};
+    if (was.story !== now.story) return 'the plan data changed after the production plan was written: regenerate the plan (plan) and present it again';
+    if (was.settings !== now.settings) return 'voice/captions or the film duration changed after the production plan was written: regenerate the plan (plan) and present it again';
+  }
+  return null;
+}
+
+// A message that names a version ("v2", "version 3") approves that version: only the current one can be recorded.
+export function versionMentioned(text) {
+  const m = /\b(?:v|version|versión)\s*(\d+)\b/i.exec(String(text));
+  return m ? Number(m[1]) : null;
+}
+
+// Records the approval of the current version in job.json and advances the stage. turn: the user's message (evidence).
+export function recordApproval(job, what, {turn = null, by = 'user', note = '', evidence} = {}) {
+  const block = approvalBlock(job, what);
+  if (block) return {ok: false, reason: block};
+  const r = REVIEW[what];
+  const planFile = join(storytellingDir(job.dir), 'production-plan.md');
+  job.approvals ??= {};
+  job.approvals[what] = {at: new Date().toISOString(), by, note: turn?.text ?? note, evidence: evidence ?? (turn ? 'user message ' + turn.at : 'no hooks (agent-reported)'),
+    hash: hashFile(join(job.dir, r.file)), ...(what === 'story' ? {planHash: hashFile(planFile), settings: settingsOf(job), planVersion: job.planVersion ?? null} : {})};
+  if (turn) job.lastApprovalTurnAt = turn.at;
+  if (what === 'cleanup') delete job.approvals.story;
+  saveJob(job, r.next);
+  return {ok: true, label: r.label, stage: r.next};
+}
+
 export function approvalEvidence(job, {hooksActive = false} = {}) {
   const project = projectDir(job.dir);
   const since = [job.stageAt, job.lastApprovalTurnAt].filter(Boolean).sort().at(-1);

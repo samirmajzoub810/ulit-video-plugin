@@ -101,8 +101,8 @@ your ElevenLabs plan.
 
 4. Answer Claude's questions: your feedback on the cleaned demo, then (at the storytelling step) who writes the story,
    voice or captions, and the final video's length, then your feedback on the plan. Reply in your own words, for example
-   "remove the part around 2:10", "start with the problem our buyers have", or "approved". When you approve, Claude Code
-   may show a confirmation dialog: accept it.
+   "remove the part around 2:10", "start with the problem our buyers have", or "approved". Your approval is recorded the
+   moment you write it; nothing else is needed.
 
 ### In HyperFrames Desktop
 
@@ -146,7 +146,7 @@ of audio). Rendering takes about 2–3 minutes per minute of final video.
 | `bash` not found (Windows) | Install Git for Windows, then restart Claude Code. |
 | `claude plugin marketplace add` fails | Check the internet connection and that Git for Windows is installed, then try again. |
 | HyperFrames Desktop doesn't use the plugin | Agent must be **Claude Code**; tick **ulit-tutorial** under **Skills → Your skills** (once per project). Not listed? Install it with `--scope user` (see step 3) and restart Desktop. |
-| Approval keeps being refused | Reply in your own words after Claude shows the result ("approved", "yes, go ahead"). Feedback such as "yes but…" counts as a change request. |
+| Approval is not taken into account | Reply in your own words after Claude shows the result ("approved", "yes, go ahead", "je valide"): the plugin records it immediately. A bare "ok" or "yes" is not enough, and feedback such as "yes but…" counts as a change request. |
 | The voice isn't used | Run `/mcp` and check that **elevenlabs** is connected, or continue with captions only. |
 | Something else | Ask Claude: "show me the ULiT video status". Send the owner the `ulit-job/*.md` files and a screenshot. |
 
@@ -158,7 +158,7 @@ Update the plugin later with `claude plugin marketplace update ulit`, then `clau
 
 ```text
 git clone https://github.com/samirmajzoub810/ulit-video-plugin.git && cd ulit-video-plugin
-bash bin/ulit selftest     # 22 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
+bash bin/ulit selftest     # 26 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
 bash bin/ulit setup        # tool check
 bash bin/ulit help         # workflow commands
 claude --plugin-dir .      # try local changes without installing

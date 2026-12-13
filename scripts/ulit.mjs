@@ -15,7 +15,7 @@ import { proposeFocus, proofSheets, setPoint, verify, loadFocus } from './lib/fo
 import { clock, parseRange } from './lib/vision.mjs';
 import { tools } from './lib/tools.mjs';
 import { actionTimeline } from './lib/actions.mjs';
-import { STAGES, approvalEvidence, storytellingDir } from './lib/workflow.mjs';
+import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf } from './lib/workflow.mjs';
 import { writePlan, USER_TEMPLATE } from './lib/plan.mjs';
 
 // The command is the first word that is not an option or an option's value (options may come first).
@@ -78,6 +78,8 @@ function gate(job, name, file) {
   const planFile = join(storytellingDir(job.dir), 'production-plan.md');
   if (name === 'story' && approval.planHash && (!existsSync(planFile) || approval.planHash !== hashFile(planFile)))
     fail('The production plan changed after the user approved it. Present the new version and get approval again.');
+  if (name === 'story' && approval.settings && approval.settings !== settingsOf(job))
+    fail('Voice/captions or the film duration changed after the user approved the plan. Run plan, present it again and get approval.');
 }
 const story = (job) => {
   const file = join(job.dir, 'story.json');
@@ -131,24 +133,23 @@ switch (command) {
     break;
   }
   case 'approve': {
+    // Normally the plugin's message hook records the approval itself the moment the user approves in chat. This command
+    // is the fallback (no hooks, e.g. Codex) and applies the same rules (lib/workflow.mjs recordApproval).
     const job = load();
     const what = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
-    const file = what === 'cleanup' ? join(job.dir, 'cleanup.json') : what === 'story' ? join(job.dir, 'story.json') : fail('approve cleanup | approve story');
-    const expected = what === 'cleanup' ? 'cleanup-review' : 'plan-review';
-    if (job.stage !== expected) fail(`Nothing is waiting for that approval (stage: ${job.stage}). ${NEXT[job.stage] ?? ''}`);
-    if (what === 'story') gate(job, 'cleanup', join(job.dir, 'cleanup.json'));
-    const planFile = join(storytellingDir(job.dir), 'production-plan.md');
-    if (what === 'story' && !existsSync(planFile)) fail('Run plan and present the production plan before approving it.');
-    if (!existsSync(file)) fail('Nothing to approve yet: ' + basename(file) + ' is missing.');
-    // The user's own words, recorded by the plugin's hooks after the deliverable was presented.
+    if (!['cleanup', 'story'].includes(what)) fail('approve cleanup | approve story');
+    const file = join(job.dir, what === 'cleanup' ? 'cleanup.json' : 'story.json');
+    const done = job.approvals?.[what];
+    if (done && existsSync(file) && done.hash === hashFile(file) && job.stage !== (what === 'cleanup' ? 'cleanup-review' : 'plan-review')) {
+      console.log(`Already approved by the user (${done.evidence}, "${String(done.note).slice(0, 80)}").`); save(job); break;
+    }
     const ev = approvalEvidence(job);
     if (ev.hooks && !ev.turn) fail('The user has not approved it in their own words since it was presented' +
       (ev.latest ? ` (their last message: "${ev.latest.text.slice(0, 120)}")` : '') + '. Present it, ask, and wait for their answer.');
-    job.approvals[what] = {at: new Date().toISOString(), by: flag('by') ?? 'user', note: ev.turn?.text ?? flag('note') ?? '',
-      evidence: ev.hooks ? 'user message ' + ev.turn.at : 'no hooks (agent-reported)', hash: hashFile(file), ...(what === 'story' ? {planHash: hashFile(planFile)} : {})};
-    if (ev.turn) job.lastApprovalTurnAt = ev.turn.at;
-    if (what === 'cleanup') delete job.approvals.story;
-    save(job, what === 'cleanup' ? 'story-choice' : 'plan-approved');
+    const r = recordApproval(job, what, {turn: ev.turn, by: flag('by') ?? 'user', note: flag('note') ?? '', evidence: ev.hooks ? undefined : 'no hooks (agent-reported)'});
+    if (!r.ok) fail('Cannot record the approval: ' + r.reason + '. ' + (NEXT[job.stage] ?? ''));
+    console.log(`Approval of the ${r.label} recorded.`);
+    save(job);
     break;
   }
   case 'story-mode': {
@@ -187,6 +188,9 @@ switch (command) {
       console.log(`Duration: target ${clock(f.target)} = opening ${clock(f.opening)} + demo ${clock(f.budget)} + ending ${clock(f.ending)}. ` +
         `Demo ${clock(f.natural)} → ${clock(f.fitted)}${f.fits ? '' : ` — the target cannot be reached without losing steps (shortest demo ${clock(f.minimum)}): the plan lists the options for the user`}.`);
     }
+    // What this document was generated from: only an approval of exactly this version can be recorded.
+    job.planOf = planFingerprint(job);
+    job.planVersion = r.version;
     delete job.approvals.story;
     job.stage = 'plan-draft';
     save(job, 'plan-review');

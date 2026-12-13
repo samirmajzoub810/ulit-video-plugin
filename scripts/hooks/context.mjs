@@ -8,5 +8,5 @@ safe(async () => {
   const lines = jobs.map((j) => `- ${j.dir}: stage "${j.stage}"${STAGES[j.stage]?.waiting ? `, waiting for ${STAGES[j.stage].waiting}` : ''}. Next: ${STAGES[j.stage]?.next ?? 'run status'}`);
   out({hookSpecificOutput: {hookEventName: 'SessionStart', additionalContext:
     'ULiT video workflow (plugin ulit-tutorial, skill ulit-demo-to-video) is in progress in this project:\n' + lines.join('\n') +
-    '\nFollow the skill. Approvals are recorded only from the user\'s own words after you present the deliverable.'}});
+    '\nFollow the skill. Approvals are recorded automatically by the plugin when the user approves the current version in their own words after you present it.'}});
 });
