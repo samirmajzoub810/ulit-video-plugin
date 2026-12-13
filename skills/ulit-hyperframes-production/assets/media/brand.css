@@ -32,6 +32,19 @@ body{margin:0;background:#EAF4EC;color:var(--ink);font-family:Quicksand,sans-ser
   background:var(--brand);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .kicker.tone-problem{background:none;-webkit-text-fill-color:var(--problem);color:var(--problem)}
 .sub{margin:22px 0 0;font-size:40px;font-weight:600;color:var(--grey)}
+/* Kinetic words: one span per letter so the word can act out its meaning; colours set per letter (ink or logo gradient). */
+.el-word{white-space:nowrap;font-weight:700;line-height:1;letter-spacing:-.01em;color:var(--ink);text-align:center}
+.el-word.wrap{white-space:normal}
+.el-word.align-left{text-align:left}
+.el-word .wd{display:inline-block;white-space:nowrap}
+.el-word .l{display:inline-block;transform-origin:50% 80%}
+.el-word .x{overflow:hidden;vertical-align:bottom}
+/* Type scale (story.mjs ROLES): kicker → hero → title → lead → note. */
+.el-word.role-kicker{font-size:28px;letter-spacing:.28em;text-transform:uppercase}
+.el-word.role-hero{font-size:150px;letter-spacing:-.025em}
+.el-word.role-title{font-size:92px;letter-spacing:-.015em}
+.el-word.role-lead{font-size:50px;font-weight:600;line-height:1.22;letter-spacing:0}
+.el-word.role-note{font-size:34px;font-weight:600;line-height:1.25;letter-spacing:.01em}
 .el-text{font-size:44px;font-weight:600;color:var(--grey);text-align:center;width:1200px}
 
 /* Cards (white, thin tint border, soft shadow, gradient accent strip). */
@@ -94,6 +107,17 @@ body{margin:0;background:#EAF4EC;color:var(--ink);font-family:Quicksand,sans-ser
   background:rgba(7,37,43,.86);border:1px solid rgba(168,214,41,.48);box-shadow:0 8px 28px rgba(0,0,0,.25);
   color:#fff;font-size:37px;font-weight:600;line-height:1.25;text-align:center;text-wrap:balance;width:max-content}
 
+/* Narration mode "text": the narration is read as kinetic captions on a light card; key words carry the mood. */
+.subtitle.kinetic{background:rgba(255,255,255,.96);border:2px solid var(--card-border);border-bottom:5px solid transparent;
+  border-image:none;box-shadow:0 12px 34px rgba(14,19,22,.14);color:var(--ink);font-size:40px;font-weight:700;padding:14px 30px 16px;
+  background-clip:padding-box}
+.subtitle.kinetic:after{content:"";position:absolute;left:18px;right:18px;bottom:-5px;height:5px;border-radius:5px;background:var(--brand)}
+.subtitle.kinetic .w{display:inline-block;overflow:hidden;vertical-align:bottom;padding-bottom:.1em;margin-bottom:-.1em}
+.subtitle.kinetic .w>span{display:inline-block}
+.subtitle.kinetic .em{font-weight:700}
+.subtitle.kinetic.mood-tension .em{color:var(--problem)}
+.subtitle.kinetic.mood-relief .em{background:var(--brand);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.subtitle.kinetic.mood-neutral .em{color:var(--teal-deep)}
 /* Step callouts, focus ring and chapter cards over the recorded demo. */
 .callout{position:absolute;left:0;top:0;display:flex;gap:16px;align-items:center;max-width:620px;padding:14px 26px 14px 14px;background:rgba(255,255,255,.98);
   border:2px solid var(--card-border);border-radius:20px;box-shadow:0 16px 44px rgba(14,19,22,.16);transform-origin:0 50%}

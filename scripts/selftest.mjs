@@ -166,6 +166,31 @@ check('phase 2: an impossible target keeps every step and its narration, and rep
   if (!f.fit.changes.shortenedWaits) throw new Error('the long wait (38–67 s) was fast-forwarded instead of shortened');
 });
 
+// Kinetic typography (word elements) and the "text" narration mode (kinetic captions with mood).
+check('kinetic words: stacking, every behaviour and letter exits compile', () => {
+  const words = [{id: 'k', type: 'word', role: 'kicker', text: 'The problem', x: 180, y: 360, align: 'left'},
+    {id: 'h', type: 'word', role: 'hero', text: 'long PDFs', under: 'k'}, {id: 'l', type: 'word', role: 'lead', text: 'in every format', under: 'h', width: 700}];
+  const acts = ['rise', 'draw', 'assemble', 'jumble', 'settle', 'drop', 'sag', 'wobble', 'squeeze'].map((style, i) => ({at: i * .5, do: 'act', target: 'h', style}));
+  const scene = {elements: words, beats: [{id: 'a', length: 6, actions: [...acts, {at: 5, do: 'act', target: 'h', style: 'stretch', letter: 1},
+    {at: 5.2, do: 'act', target: 'h', style: 'multiply', count: 4}, {at: 5.5, do: 'exit', target: 'h', to: 'letters'}]},
+    {id: 'b', length: 2, clear: {}, actions: []}]};
+  const c = compileScene(scene, {id: 's', start: 0, assetName: (x) => x});
+  if (!c.html.includes('el-word role-hero') || !c.html.includes('class="l x"') || !c.html.includes('s-h-copy3') || c.ops.length < 80) throw new Error('ops ' + c.ops.length);
+});
+check('text narration: kinetic captions rise word by word; key words carry the mood', () => {
+  const plan = {title: 'T', sourceDuration: 6, captionStyle: 'kinetic', story: {elements: [{id: 't', type: 'word', role: 'title', text: 'Deadline'}],
+    beats: [{id: 'a', voice: {text: 'The deadline is close.', duration: 2, emphasis: ['deadline'], mood: 'tension'}, actions: [{at: 0, do: 'act', target: 't', style: 'rise'}]}]},
+    steps: [{at: 1, label: 'Send', voice: {text: 'Send the request.', duration: 1.8, emphasis: ['request'], mood: 'relief'}}], segments: [{in: 0, out: 6}]};
+  const dir = join(tmp, 'kinetic-build');
+  mkdirSync(dir, {recursive: true});
+  writeFileSync(join(dir, 'plan.json'), JSON.stringify(plan));
+  const r = spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'build.mjs'), join(dir, 'plan.json'), video, join(dir, 'out')], {encoding: 'utf8'});
+  if (r.status !== 0) throw new Error(r.stderr.slice(-300));
+  const html = readFileSync(join(dir, 'out', 'index.html'), 'utf8');
+  if (!html.includes('subtitle kinetic mood-tension') || !html.includes('subtitle kinetic mood-relief') || !/class="em">deadline/.test(html) || !html.includes('"op":"words","sel":"#sub-1"'))
+    throw new Error('kinetic captions missing');
+});
+
 // Workflow hooks: approvals need the user's own words after the deliverable was presented; job state is protected.
 const {looksLikeApproval} = await import('./lib/workflow.mjs');
 check('approval reading: clear replies yes, feedback and instructions no', () => {

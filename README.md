@@ -12,7 +12,7 @@ guides you through three stops where you decide:
    3 minutes of real action becomes about 3. `cleanup.md` lists every removal with its reason.
    *Stop 1: you watch it and ask for changes or approve.*
 2. **Storytelling and duration.** *Stop 2: you choose* to write it yourself (a template is created) or to let Claude
-   write it from the video, **voice narration or captions only**, and **how long the final video should be** (or its
+   write it from the video, **voice, animated text or captions**, and **how long the final video should be** (or its
    natural length). The ElevenLabs connection is checked only if you choose a voice, and no audio is made before you
    approve the plan. To reach the duration,
    waiting is sped up first, then clicks and typing slightly; demo steps are never removed. If the duration is too short
@@ -187,7 +187,7 @@ Update the plugin later with `claude plugin marketplace update ulit`, then `clau
 
 ```text
 git clone https://github.com/samirmajzoub810/ulit-video-plugin.git && cd ulit-video-plugin
-bash bin/ulit selftest     # 36 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
+bash bin/ulit selftest     # 38 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
 bash bin/ulit setup        # tool check
 bash bin/ulit help         # workflow commands
 claude --plugin-dir .      # try local changes without installing

@@ -109,7 +109,7 @@ export function writePlan(job, draft, cleanup, fitted) {
   const focus = loadFocus(job.dir);
   const chapters = [...(draft.chapters ?? [])].sort((a, b) => a.at - b.at);
   const steps = [...(draft.steps ?? [])].sort((a, b) => a.at - b.at);
-  const narrated = (job.narration ?? 'none') !== 'none';
+  const narrated = job.narration === 'elevenlabs'; // a voice; "text" and "none" are read on screen
   const allLines = [...(draft.story?.beats ?? []).filter((b) => b.voice).map((b) => b.voice.text), ...steps.filter((s) => s.voice).map((s) => s.voice.text),
     ...(draft.outro?.beats ?? []).filter((b) => b.voice).map((b) => b.voice.text)];
 
@@ -143,7 +143,7 @@ ${draft.concept ? `**Storytelling concept:** ${draft.concept}\n\n` : ''}${draft.
 | Ending | ${clock(outro.length / 30)} |
 | **Final video** | **${clock(total)}** |
 
-**Narration:** ${narrated ? `voice (ElevenLabs "${draft.voice ?? 'Daniel'}"), about ${allLines.join(' ').length} characters` : 'captions only (no voice); every line below appears as an on-screen caption'}.
+**Narration:** ${narrated ? `voice (ElevenLabs "${draft.voice ?? 'Daniel'}"), about ${allLines.join(' ').length} characters` : job.narration === 'text' ? 'animated text (no voice): every line below appears as a kinetic caption; the key words in its "emphasis" carry its mood (tension, relief, neutral), and the opening shows its key words as animated typography' : 'captions only (no voice); every line below appears as an on-screen caption'}.
 **Format:** 1920×1080, 30 fps, light ULiT / négoptim style.
 
 ${durationSection(fitted, draft, cleanup)}## 2. Opening: business context, problem, solution

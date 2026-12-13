@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0 — kinetic typography and animated text narration
+- **Kinetic typography** in story scenes (`word` elements): one type scale (kicker, hero, title, lead, note), text column
+  with `under` stacking, behaviours that act out meaning (rise, draw, assemble, stretch, multiply, squeeze, drop, sag,
+  wobble, jumble), letter-wise exits and a beat-level `clear`. Used together with the cards, icons and counters, never
+  instead of them; the story skill says when and how.
+- **Third narration mode "animated text"** (`narration text`), no voice service: every line is a kinetic caption that
+  rises word by word on a light card; `voice.emphasis` key words carry the `voice.mood` (tension red with a shake,
+  relief logo gradient with a lift, neutral teal). Offered at stop 2 next to voice (ElevenLabs) and plain captions.
+- Self-test: 2 checks (word engine, kinetic captions).
+
 ## 0.13.0 — fixes from the end-to-end test, recording length limit
 Found in a real end-to-end run (HyperFrames Desktop's launch setup, 54-min Teams recording):
 - **Production plan showed wrong times** ("10:32", a "NaN" row, step times of the uncut demo): `plan` passed the wrong

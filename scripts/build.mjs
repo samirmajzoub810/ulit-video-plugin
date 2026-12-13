@@ -128,7 +128,7 @@ steps.forEach((st, i) => {
     if (file) voices.push({from: resolve(dirname(planPath), file), name: assetName(id), at, duration, text});
     const pages = phrases(text), total = pages.reduce((n, p) => n + p.length, 0);
     let t = at;
-    pages.forEach((page, k) => { const share = duration * page.length / total; subtitles.push({text: page, at: t, duration: k === pages.length - 1 ? share + .4 : share}); t += share; });
+    pages.forEach((page, k) => { const share = duration * page.length / total; subtitles.push({text: page, at: t, duration: k === pages.length - 1 ? share + .4 : share, emphasis: st.voice.emphasis, mood: st.voice.mood}); t += share; });
   }
 });
 const chapters = [...(plan.chapters ?? [])].sort((a, b) => a.at - b.at);
@@ -174,8 +174,32 @@ if (storyPlan.handoff) {
 // Subtitles must not overlap: trim each cue to the next one.
 subtitles.sort((a, b) => a.at - b.at);
 subtitles.forEach((cue, i) => { const next = subtitles[i + 1]; if (next && cue.at + cue.duration > next.at - .02) cue.duration = Math.max(.2, next.at - .02 - cue.at); });
-const subtitleHtml = subtitles.map((cue, i) => '<p class="clip subtitle" id="sub-' + (i + 1) + '" data-start="' + cue.at.toFixed(6) + '" data-duration="' + cue.duration.toFixed(6) +
-  '" data-track-index="7">' + esc(cue.text) + '</p>');
+// captionStyle "kinetic" (narration mode "text"): the narration is read, not heard, so each caption rises word by word on
+// a light card and its key words (voice.emphasis) carry the line's mood: tension (red, a short shake), relief (logo
+// gradient, a small lift), neutral (teal). Otherwise the kit's Subtitles pill.
+const kinetic = plan.captionStyle === 'kinetic';
+const MOODS = ['tension', 'relief', 'neutral'];
+const cueHtml = (cue) => {
+  if (!kinetic) return esc(cue.text);
+  const keys = (cue.emphasis ?? []).map((w) => String(w).toLowerCase());
+  return String(cue.text).split(/\s+/).filter(Boolean).map((w) => {
+    const bare = w.toLowerCase().replace(/[^\p{L}\p{N}'-]/gu, '');
+    const em = keys.some((k) => k && (bare === k || k.split(/\s+/).includes(bare)));
+    return '<span class="w"><span' + (em ? ' class="em"' : '') + '>' + esc(w) + '</span></span>';
+  }).join(' ');
+};
+const subtitleHtml = subtitles.map((cue, i) => {
+  const mood = MOODS.includes(cue.mood) ? cue.mood : 'neutral';
+  if (kinetic) {
+    const sel = '#sub-' + (i + 1);
+    ops.push({op: 'words', sel, at: cue.at, stagger: .07, dur: .42});
+    const emAt = cue.at + .25;
+    if (mood === 'tension') [6, -5, 3, 0].forEach((x, k) => ops.push({op: 'fromTo', sel: sel + ' .em', from: {x: k ? [6, -5, 3][k - 1] : 0}, to: {x}, at: emAt + .3 + k * .06, dur: .06, ease: 'none'}));
+    if (mood === 'relief') ops.push({op: 'fromTo', sel: sel + ' .em', from: {y: 6, scale: .96}, to: {y: 0, scale: 1}, at: emAt + .3, dur: .45, ease: 'back.out(2)'});
+  }
+  return '<p class="clip subtitle' + (kinetic ? ' kinetic mood-' + mood : '') + '" id="sub-' + (i + 1) + '" data-start="' + cue.at.toFixed(6) + '" data-duration="' + cue.duration.toFixed(6) +
+    '" data-track-index="7">' + cueHtml(cue) + '</p>';
+});
 
 for (const voice of voices) if (!(await stat(voice.from).catch(() => null))?.isFile()) throw new Error('Missing narration file: ' + voice.from);
 const audio = [];

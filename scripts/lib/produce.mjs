@@ -94,7 +94,7 @@ export function overview(job, draftIn, cleanup) {
     return `**${i + 1}. ${c.title}** (${clock(c.at)})\n` + steps.filter((s) => s.at >= c.at && s.at < next)
       .map((s) => `- ${s.label}${s.why ? ' — ' + s.why : ''}${s.voice ? `\n  > ${s.voice.text}` : ''}`).join('\n');
   }).join('\n\n');
-  const narration = (job.narration ?? 'none') === 'none' ? 'Captions only (no voice): the narration below appears as on-screen text.'
+  const narration = job.narration !== 'elevenlabs' ? (job.narration === 'text' ? 'Animated text (no voice): the narration below appears as kinetic captions.' : 'Captions only (no voice): the narration below appears as on-screen text.')
     : `Voice: ElevenLabs "${draft.voice ?? 'Daniel'}" (about ${narrationTakes(buildPlan(job, draftIn, cleanup).plan).reduce((n, t) => n + t.text.length, 0)} characters).`;
   const md = `# ${draft.title}\n\n**Scenario:** ${draft.scenario ?? '(missing)'}\n\n**Narration:** ${narration}\n\n` +
     `| | Duration |\n|---|---|\n| Story opening | ${clock(story.length / 30)} |\n| Product demo | ${clock(demo)} |\n| Ending | ${clock(outro.length / 30)} |\n| **Final video** | **${clock(total)}** |\n\n` +
@@ -136,9 +136,10 @@ export function voiceLines(job, draft, cleanup) {
 
 async function recordNarration(job, draft, plan, log) {
   const takes = narrationTakes(plan);
-  if ((job.narration ?? 'none') === 'none') {
+  if (['none', 'text'].includes(job.narration ?? 'none')) {
     for (const t of takes) { t.duration = +readingTime(t.text).toFixed(2); delete t.file; }
-    log(`Captions only: ${takes.length} narration lines shown as on-screen captions (no voice).`);
+    log(job.narration === 'text' ? `Animated text: ${takes.length} narration lines shown as kinetic captions (no voice).`
+      : `Captions only: ${takes.length} narration lines shown as on-screen captions (no voice).`);
     return;
   }
   const voice = draft.voice ?? 'Daniel';
@@ -172,6 +173,7 @@ export function buildPlan(job, draftIn, cleanup, {video} = {}) {
   plan.sourceDuration = info.duration;
   plan.sourceAspect = info.width / info.height;
   plan.replace = true;
+  plan.captionStyle = job.narration === 'text' ? 'kinetic' : 'pill';
   plan.segments = segmentsFor(draft, cleanup).map((s) => ({...s}));
   const last = plan.segments.at(-1);
   last.out = Math.min(last.out, +info.duration.toFixed(3));
@@ -248,7 +250,7 @@ export function fitFor(job, draftIn, cleanup) {
   if (!job.targetDuration) return {timeline: cleanup, fit: null};
   const est = (scene) => scene ? compileScene(withEstimates(scene), {id: 'x', start: 0, assetName: (x) => x}).length / 30 : 0;
   const opening = est(draftIn.story), ending = est(draftIn.outro);
-  const captions = (job.narration ?? 'none') === 'none';
+  const captions = ['none', 'text'].includes(job.narration ?? 'none');
   // The same anchor as the builder: a step snaps to its nearest important action within 2.5 s (see normalize).
   const anchor = (src) => cleanup.actions.filter((a) => a.importance >= 2 && Math.abs(a.source - src) <= 2.5)
     .sort((a, b) => Math.abs(a.source - src) - Math.abs(b.source - src))[0]?.source ?? src;

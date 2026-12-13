@@ -59,10 +59,15 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
 ## 2. Storytelling → stop 2 → production plan → stop 3
 
 5. **Stop 2:** ask three things: **"Do you want to write the storytelling and narration yourself, or should I create it
-   from the video?"**, **"Do you want a voice narration, or captions only?"** and **"How long should the final video
+   from the video?"**, **"How should the narration come across: a voice (ElevenLabs), animated text (no voice: the
+   words move and carry the emotion), or plain captions?"** and **"How long should the final video
    be?"** (say how long the cleaned demo is; "natural" keeps its length). Then
-   `story-mode claude|user --narration none|elevenlabs --duration 2:30` (or `--duration natural`; later: `narration …`,
+   `story-mode claude|user --narration elevenlabs|text|none --duration 2:30` (or `--duration natural`; later: `narration …`,
    `duration 3:00`).
+   - Animated text (`text`): no voice service. Every narration line becomes a kinetic caption (word-by-word rise on a
+     light card); give each line `voice.emphasis` (1–2 key words) and `voice.mood` (tension / relief / neutral), and make
+     the opening's key words kinetic typography (ulit-story-concept, "Kinetic typography"). Lines are read, not heard:
+     keep them short (reading time is the pacing).
    - Captions only: narration lines appear as on-screen captions; no voice service is involved.
    - Voice: only now check ElevenLabs with `voice-status`. If not connected, explain that a voice needs an ElevenLabs
      account and offer to connect it (with their OK: `claude mcp add --scope user --transport http elevenlabs

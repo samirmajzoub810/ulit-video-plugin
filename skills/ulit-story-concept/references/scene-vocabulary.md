@@ -50,6 +50,18 @@ Every action accepts `dur`, `ease` (GSAP names), and `sfx` (`pop`, `whoosh`, `sc
 Beat fields: `id`, `voice` {`text`, then `file` + measured `duration`}, `subtitles` (override the automatic phrase split),
 `voiceAt` (default 0.15 s), `pad` (silence after the line, default 0.45 s), `min`, `length`.
 
+## Kinetic words
+- `word`: `text`, `role` (kicker 28 · hero 150 · title 92 · lead 50 · note 34 px; or `size`), `tone` (ink, brand =
+  logo gradient per letter, problem, muted, teal), `align: "left"`, `width` (wraps a lead), `under: "<word id>"` (stacks
+  below it with the role's gap; inherits x/align), `gap`, `jitter` (hand-made tilt; hero only by default).
+- `act` on a word (`style`): `rise` (word by word, the calm default), `draw` (letter by letter), `assemble` (scattered
+  letters fly together), `jumble` / `settle`, `stretch` (`letter`, `count`: "looong"), `multiply` (`count`, `scale`,
+  `area` {x0,y0,x1,y1}), `squeeze` (`amount`), `drop` (`letter`), `sag` (`amount`), `wobble` (`cycles`).
+- `exit` with `to: "letters"` (letter by letter); a beat's `clear: {}` (or `{keep: [ids]}`) removes everything shown so
+  far in one consistent move.
+- Narration lines (`beat.voice`, `step.voice`) may carry `emphasis: ["word"]` and `mood` (tension / relief / neutral):
+  used by the "text" narration mode for kinetic captions.
+
 ## Patterns that combine the vocabulary (not templates: invent your own)
 
 - **Pile-up:** the same element type enters 5–10 times faster and faster, slightly rotated, until it covers the screen; `shake`; stamp.

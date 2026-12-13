@@ -36,6 +36,22 @@ removed without the next one losing sense, merge or cut it. One idea per beat, o
 Visuals: diagrams of the process (cards, arrows/lines, people with roles, documents, counters) are the default; a metaphor
 scene or a gag is optional and must make the same point faster.
 
+### Kinetic typography (with the visuals, never instead of them)
+Facts live on cards, chips, icons and counters; **emphasis** lives in one or two words per beat that act out their meaning
+(`word` elements, `act` behaviours — see [scene vocabulary](references/scene-vocabulary.md)).
+- **One structure for every beat:** a text column (kicker → hero word → lead line, `under` stacking, `align: left`,
+  x ≈ 180) and the visual on the other side; the `solution` beat may switch to a centred layout to mark the turn.
+- **Type scale, not pixel sizes:** roles kicker / hero / title / lead / note. Kickers name the part for a newcomer
+  ("Every year", "The problem", "With négoptim").
+- **Behaviour by meaning:** long → stretch; many → multiply (in an `area`); deadline / no room → squeeze; missed / lost →
+  drop; heavy / costly → sag; doubt / question → wobble; chaos / every format → jumble; coming together → assemble;
+  reveal → draw or rise. One expressive behaviour per beat; everything else `rise`s calmly.
+- **Transitions:** `clear` at a beat change (words leave letter by letter), `exit … to: "letters"` when a hero word
+  is replaced inside a beat.
+- **Narration "text" (no voice):** the narration is read. Every line gets `voice.emphasis` (the 1–2 words that carry it)
+  and `voice.mood` (`tension` for problem/stakes, `relief` for the solution and results, `neutral` otherwise); lines
+  of 6–12 words; the opening's hero words repeat the line's key word so eye and caption agree.
+
 ## 2. The demo: chapters and explanations
 
 Run `actions` and read `actions.md` (+ `actions-sheet.png`, one image): the important actions of the cleaned demo with what
