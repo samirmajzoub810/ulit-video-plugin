@@ -51,6 +51,45 @@ export function competingSkill(skill) {
   return plugin !== 'ulit-tutorial' && COMPETING_SKILLS.includes(name) ? name : null;
 }
 
+// HyperFrames Desktop plugins whose job duplicates or redirects ours (whole plugins, switched off by "setup
+// --hyperframes-overlap off" in the user's Claude Code settings). Desktop loads them with --plugin-dir, so their
+// settings key is "<name>@inline". The core hyperframes-desktop plugin is never listed: Desktop needs it.
+export const OVERLAP_PLUGINS = [
+  {name: 'hyperframes-moments', why: 'moment-film makes product/demo launch videos: the same job as ULiT'},
+  {name: 'hyperframes-workflow-language', why: 'redirects requests to HyperFrames workflows'},
+  {name: 'hyperframes-workflow-recipes', why: 'opens HyperFrames recipe cards for whole jobs'},
+  {name: 'hyperframes-hyperclipper', why: 'picks clips from long videos (our cleanup does this)'},
+  {name: 'hyperframes-voiceover', why: 'a second narration path (HeyGen voices) next to ours'},
+  {name: 'hyperframes-channel-style', why: 're-edits talking-head clips; not for product demos'},
+];
+export const overlapKey = (name) => name + '@inline';
+
+// A competing skill's own files (SKILL.md, references) — reading them is the same as loading the skill.
+export function competingSkillFile(path) {
+  const m = /[\\/]skills[\\/]([\w-]+)[\\/]/i.exec(String(path ?? ''));
+  return m && COMPETING_SKILLS.includes(m[1]) ? m[1] : null;
+}
+
+// Desktop "abilities" add their instructions to the user's message ([ability "Storyboard": …]).
+// Abilities that replace our workflow are named here; others (remove background…) may serve the user's request.
+export const CONFLICTING_ABILITIES = ['Storyboard'];
+export const abilitiesIn = (text) => [...String(text ?? '').matchAll(/\[ability "([^"]+)"/g)].map((m) => m[1]);
+
+// A ULiT request recorded before any job exists (from the first message), so competing skills are refused from the
+// start. It lapses after 6 hours without a job, when a job starts, or with "release" (the user wants another video).
+const INTENT_HOURS = 6;
+export const intentFile = (project) => join(project, '.ulit', 'intent.json');
+export function markIntent(project, text) {
+  mkdirSync(join(project, '.ulit'), {recursive: true});
+  writeFileSync(intentFile(project), JSON.stringify({at: new Date().toISOString(), text: String(text).slice(0, 300)}));
+}
+export function ulitIntent(project) {
+  try {
+    const i = JSON.parse(readFileSync(intentFile(project), 'utf8'));
+    return Date.now() - Date.parse(i.at) < INTENT_HOURS * 3600e3 ? i : null;
+  } catch { return null; }
+}
+
 // --- A request for a ULiT tutorial before any job exists ----------------------------------------------------------------
 const VIDEO_FILE = /\.(mp4|mov|mkv|webm|m4v|avi)$/i;
 // Video files in the project folder or one level down (Desktop keeps imported media in a subfolder); not our own outputs.

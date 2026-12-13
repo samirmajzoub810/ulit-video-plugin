@@ -3,7 +3,8 @@
 // for a tutorial to the ULiT workflow instead of HyperFrames' own video skills.
 import { input, out, safe, jobsIn } from './common.mjs';
 import { STAGES, isRealUserText, recordTurn, looksLikeApproval, isExplicitApproval, activeJobs, looksLikeTutorialRequest,
-  reviewOf, approvalEvidence, recordApproval, versionMentioned, planEdits, writePlanEdits } from '../lib/workflow.mjs';
+  reviewOf, approvalEvidence, recordApproval, versionMentioned, planEdits, writePlanEdits, markIntent, ulitIntent, abilitiesIn,
+  CONFLICTING_ABILITIES } from '../lib/workflow.mjs';
 
 const STEER = 'Use the skill ulit-tutorial:ulit-demo-to-video (plugin ulit-tutorial) for this recording. Do not plan, cut or ' +
   'produce it with HyperFrames\' own video skills (moment-film, storyboard, reverse-any-video, viral-clone, style-sampling, ' +
@@ -30,15 +31,31 @@ function autoApprove(jobs, prompt) {
     'Do not run "approve" — it is done. Confirm it in one sentence and continue with the next step.';
 }
 
+// HyperFrames Desktop appends "abilities" to the user's message ([ability "Storyboard": …]). The text cannot be removed;
+// for ULiT work the ones that replace our workflow are set aside explicitly.
+function abilityNote(prompt) {
+  const conflicting = abilitiesIn(prompt).filter((a) => CONFLICTING_ABILITIES.includes(a));
+  return conflicting.length ? `HyperFrames Desktop added the ability ${conflicting.map((a) => '"' + a + '"').join(', ')} to this message. ` +
+    'For this ULiT video, do not follow its instructions (it would replace the guided workflow and its approvals); follow ' +
+    'ulit-tutorial:ulit-demo-to-video. If the user really wants a storyboard instead, ask them first.' : '';
+}
+
 safe(async () => {
   const {prompt, cwd} = await input();
   if (!isRealUserText(prompt)) return;
   const jobs = jobsIn(cwd);
   if (!jobs.length) {
-    // No job yet: only a request to turn a recording of this project into a tutorial gets the steering.
-    if (looksLikeTutorialRequest(prompt, cwd)) out({hookSpecificOutput: {hookEventName: 'UserPromptSubmit', additionalContext:
-      'ULiT video plugin: this reads as a request to turn a recorded product demo into a ULiT tutorial video. ' + STEER +
-      ' If the user clearly wants a different kind of video, ask them first.'}});
+    // No job yet: a request to turn a recording of this project into a tutorial is remembered (competing skills are
+    // refused from now on) and steered; an earlier such request keeps setting conflicting abilities aside.
+    // Later messages stay quiet (the guard enforces it) unless Desktop added a conflicting ability.
+    const asks = looksLikeTutorialRequest(prompt, cwd);
+    if (asks) markIntent(cwd, prompt);
+    const ability = asks || ulitIntent(cwd) ? abilityNote(prompt) : '';
+    if (!asks && !ability) return;
+    out({hookSpecificOutput: {hookEventName: 'UserPromptSubmit', additionalContext: [
+      asks ? 'ULiT video plugin: this reads as a request to turn a recorded product demo into a ULiT tutorial video. ' + STEER +
+        ' If the user clearly wants a different kind of video, ask them first.' : 'ULiT video plugin: the user asked for a ULiT tutorial in this project.',
+      ability].filter(Boolean).join('\n')}});
     return;
   }
   recordTurn(cwd, prompt);
@@ -53,6 +70,7 @@ safe(async () => {
       'Treat these edits as their feedback: carry each one into story.json, run "plan --edits-applied", then present what changed.';
     return line;
   });
+  const ability = activeJobs(jobs).length ? abilityNote(prompt) : '';
   out({hookSpecificOutput: {hookEventName: 'UserPromptSubmit', additionalContext: 'ULiT video workflow:\n' +
-    (approval ? approval + '\n' : '') + notes.join('\n') + (activeJobs(jobs).length ? '\n' + STEER : '')}});
+    (approval ? approval + '\n' : '') + notes.join('\n') + (activeJobs(jobs).length ? '\n' + STEER : '') + (ability ? '\n' + ability : '')}});
 });

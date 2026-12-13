@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.0 — HyperFrames Desktop: overlapping plugins and stronger guards
+- `setup --hyperframes-overlap off|on` (`/ulit-tutorial:setup hyperframes-off|on`): switches Desktop's overlapping plugins
+  (moment-film, workflow-language, workflow-recipes, hyperclipper, voiceover, channel-style) off or back on in the
+  user's Claude Code settings (`enabledPlugins` "<name>@inline": false, the switch Desktop's Claude Code honours, also
+  with Desktop's own `--settings`); only those entries change; a malformed settings file is never rewritten.
+- The guard refuses competing skills from the user's first ULiT request (`.ulit/intent.json`, 6 h or until a job
+  starts or `release`), and also refuses reading their files (PreToolUse now watches Read; ~80 ms per read).
+- A Storyboard ability appended by Desktop to the user's message is set aside for ULiT work (message hook).
+- While a job is in progress, edits to other files of the project ask the user first (`ask`).
+- New command `release` (another kind of video in this project, after the user confirms). Self-test 28 → 34 checks.
+- Real Desktop-style session: with the six plugins off and a Storyboard ability in the message, Claude used only
+  ulit-demo-to-video, wrote no storyboard and ran the analysis and cleanup.
+
 ## 0.11.1 — your own edits to the plan document are kept
 - The plugin keeps an exact copy of the production plan it wrote (`ulit-job/plan-generated.md`). If the user edits
   `production-plan.md` by hand, their changed lines are listed for Claude (`plan-user-edits.md`, also announced by the

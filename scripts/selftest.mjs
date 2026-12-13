@@ -214,7 +214,7 @@ check('hooks: a tutorial request is steered to the ULiT workflow, other messages
   const no = ['what time is it?', 'make the title bigger', 'add a logo to the slide'];
   const wrong = [...yes.filter((t) => !steer(t)), ...no.filter((t) => steer(t))];
   if (wrong.length) throw new Error(wrong.join(' | '));
-  if (existsSync(join(fresh, '.ulit'))) throw new Error('recorded words without a job');
+  if (existsSync(join(fresh, '.ulit', 'turns.jsonl'))) throw new Error('recorded words without a job');
 });
 // Automatic approval: the message hook records an explicit approval of the current version in job.json by itself.
 const {hashFile: hashOf, planFingerprint} = await import('./lib/workflow.mjs');
@@ -293,6 +293,54 @@ check('plan edits: the user\'s change is found, reported to Claude, and blocks a
     throw new Error('approved a hand-edited plan, or did not tell Claude: ' + note.slice(0, 200));
   if (hook('guard', {tool_name: 'Write', cwd: dir, tool_input: {file_path: join(dir, 'ulit-job', 'plan-generated.md')}})?.hookSpecificOutput?.permissionDecision !== 'deny')
     throw new Error('Claude could overwrite the record of the generated plan');
+});
+// HyperFrames Desktop: competing skills refused from the first ULiT message, abilities set aside, skill files guarded,
+// edits outside our folders confirmed; the overlapping Desktop plugins can be switched off and on in the user's settings.
+const {intentFile} = await import('./lib/workflow.mjs');
+const decision = (r) => r?.hookSpecificOutput?.permissionDecision ?? null;
+check('Desktop: a ULiT request on the first message refuses competing skills and their files; others stay free', () => {
+  const dir = join(tmp, 'intent-project');
+  mkdirSync(dir, {recursive: true}); writeFileSync(join(dir, 'demo.mp4'), '');
+  const skill = (name) => decision(hook('guard', {tool_name: 'Skill', cwd: dir, tool_input: {skill: name}}));
+  const read = (file) => decision(hook('guard', {tool_name: 'Read', cwd: dir, tool_input: {file_path: file}}));
+  const storyboardFile = 'C:/Users/x/AppData/Roaming/HyperFrames/guides/studio-plugin/skills/storyboard/SKILL.md';
+  if (skill('hyperframes-desktop:storyboard') || read(storyboardFile)) throw new Error('refused before any ULiT request');
+  hook('prompt', {cwd: dir, prompt: 'Prepare this demo video for a tutorial'});
+  if (!existsSync(intentFile(dir))) throw new Error('the request was not remembered');
+  if (skill('hyperframes-desktop:storyboard') !== 'deny' || skill('hyperframes-moments:moment-film') !== 'deny' || read(storyboardFile) !== 'deny')
+    throw new Error('competing skill or its file not refused after the request');
+  if (skill('hyperframes-desktop:hyperframes') || read('C:/x/guides/studio-plugin/skills/hyperframes/SKILL.md') || read(join(dir, 'demo.mp4')))
+    throw new Error('refused a reference skill or an ordinary file');
+});
+check('Desktop: an injected Storyboard ability is set aside for ULiT work, other abilities are not', () => {
+  const dir = join(tmp, 'intent-project');
+  const ctx = (prompt) => hook('prompt', {cwd: dir, prompt})?.hookSpecificOutput?.additionalContext ?? '';
+  if (!/ability "Storyboard"/.test(ctx('Make the tutorial from my demo recording [ability "Storyboard": before animating, follow the storyboard skill]')))
+    throw new Error('Storyboard ability not set aside');
+  if (/do not follow its instructions/.test(ctx('Cut me out of the clip [ability "Remove background": cut the person out]')))
+    throw new Error('a harmless ability was set aside');
+});
+check('Desktop: while a job runs, edits outside its folders need confirmation; its own files do not', () => {
+  const dir = reviewProject('outside-edits', 'cleanup-review');
+  const write = (file) => decision(hook('guard', {tool_name: 'Write', cwd: dir, tool_input: {file_path: file}}));
+  if (write(join(dir, 'index.html')) !== 'ask' || write(join(dir, 'compositions', 'scene.html')) !== 'ask') throw new Error('project edit not confirmed');
+  if (write(join(dir, 'ulit-job', 'story.json')) || write(join(dir, 'storytelling', 'my-story.md')) || write(join(tmp, 'elsewhere.txt')))
+    throw new Error('asked for a ULiT file or a file outside the project');
+});
+check('setup: HyperFrames overlapping plugins switch off and back on, other settings untouched', () => {
+  const cfg = join(tmp, 'claude-config');
+  mkdirSync(cfg, {recursive: true});
+  writeFileSync(join(cfg, 'settings.json'), JSON.stringify({theme: 'dark', enabledPlugins: {'ulit-tutorial@ulit': true}}));
+  const run = (arg) => spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'setup.mjs'), '--hyperframes-overlap', arg],
+    {encoding: 'utf8', env: {...process.env, CLAUDE_CONFIG_DIR: cfg}});
+  const settings = () => JSON.parse(readFileSync(join(cfg, 'settings.json'), 'utf8'));
+  run('off');
+  const off = settings();
+  if (off.theme !== 'dark' || off.enabledPlugins['ulit-tutorial@ulit'] !== true || off.enabledPlugins['hyperframes-moments@inline'] !== false ||
+      Object.values(off.enabledPlugins).filter((v) => v === false).length !== 6) throw new Error(JSON.stringify(off));
+  run('on');
+  const on = settings();
+  if (on.theme !== 'dark' || JSON.stringify(on.enabledPlugins) !== JSON.stringify({'ulit-tutorial@ulit': true})) throw new Error(JSON.stringify(on));
 });
 check('hooks: job state and generated plan cannot be edited by hand', () => {
   for (const file_path of [join(project, 'ulit-job', 'job.json'), join(project, '.ulit', 'turns.jsonl'), join(project, 'storytelling', 'production-plan.md')])

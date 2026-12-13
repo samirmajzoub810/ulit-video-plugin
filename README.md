@@ -115,9 +115,33 @@ skills are always on. Once per project:
 2. Click **Skills** (the library icon) and tick **ulit-tutorial** under *Your skills*. It loads from your next message.
 3. Ask as above, or type `/ulit-video` and pick it: if the plugin is not ticked yet, Claude tells you to tick it.
 
-Plugins do not appear in Desktop's `/` menu; the `/ulit-video` shortcut is there for that. While a ULiT video is in
-progress in the project, the plugin keeps HyperFrames' own whole-video skills (moment-film, storyboard…) from taking it
-over; make other kinds of videos in another project folder.
+Plugins do not appear in Desktop's `/` menu; the `/ulit-video` shortcut is there for that.
+
+**Recommended once (optional):** HyperFrames Desktop always loads some plugins of its own that do the same job as ULiT
+or redirect your request elsewhere. Switch them off with:
+
+```text
+/ulit-tutorial:setup hyperframes-off
+```
+
+| Switched off | Why |
+|---|---|
+| moment-film | makes product/demo launch videos: the same job as ULiT, another method |
+| workflow-language, workflow-recipes | redirect requests to HyperFrames' own workflows |
+| hyperclipper | picks clips from long videos (ULiT's cleanup does this) |
+| voiceover | a second narration path next to ULiT's |
+| channel-style | re-edits talking-head clips; not for product demos |
+
+Everything else stays: drawing on the video and asking about a marked area, the timeline and preview, the core
+HyperFrames guides and ready-made blocks, avatars and graphics. It applies to every Desktop project that uses Claude Code,
+from the next chat; `/ulit-tutorial:setup hyperframes-on` switches them back on.
+
+What the plugin also does in Desktop, without any setting: once you ask for a ULiT tutorial, HyperFrames' storyboard,
+reverse-any-video, viral-clone and similar workflows are refused (also before the video job starts); a **Storyboard**
+ability added to your message is set aside for ULiT work; and while a ULiT video is in progress, any change to other
+files of your project needs your confirmation. To make another kind of video in the same project, say so: Claude asks
+you to confirm and releases it. Tips: don't select the Storyboard ability for ULiT videos, and choose **Sonnet** or
+**Opus** as the model (the workflow is not tested with Haiku).
 
 Everything stays in your folder:
 
@@ -150,6 +174,7 @@ of audio). Rendering takes about 2–3 minutes per minute of final video.
 | HyperFrames Desktop doesn't use the plugin | Agent must be **Claude Code**; tick **ulit-tutorial** under **Skills → Your skills** (once per project). Not listed? Install it with `--scope user` (see step 3) and restart Desktop. |
 | Approval is not taken into account | Reply in your own words after Claude shows the result ("approved", "yes, go ahead", "je valide"): the plugin records it immediately. A bare "ok" or "yes" is not enough, and feedback such as "yes but…" counts as a change request. |
 | The voice isn't used | Run `/mcp` and check that **elevenlabs** is connected, or continue with captions only. |
+| A HyperFrames workflow (storyboard, moment-film…) is refused | Expected while a ULiT tutorial is requested or in progress. For another kind of video, tell Claude; it asks you to confirm and releases the project, or use another project folder. |
 | Something else | Ask Claude: "show me the ULiT video status". Send the owner the `ulit-job/*.md` files and a screenshot. |
 
 Update the plugin later with `claude plugin marketplace update ulit`, then `claude plugin update ulit-tutorial@ulit`.
@@ -160,7 +185,7 @@ Update the plugin later with `claude plugin marketplace update ulit`, then `clau
 
 ```text
 git clone https://github.com/samirmajzoub810/ulit-video-plugin.git && cd ulit-video-plugin
-bash bin/ulit selftest     # 28 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
+bash bin/ulit selftest     # 34 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
 bash bin/ulit setup        # tool check
 bash bin/ulit help         # workflow commands
 claude --plugin-dir .      # try local changes without installing

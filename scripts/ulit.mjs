@@ -5,7 +5,7 @@
 // to the duration the user asks for (lib/fit.mjs), shown in the production plan before anything is produced.
 // Approvals need the user's own words (recorded by the plugin's hooks) after the deliverable was presented.
 // Usage: node ulit.mjs <command> [options]   (run `node ulit.mjs help`)
-import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { analyze } from './lib/analyze.mjs';
 import { planCleanup, renderCleanup } from './lib/clean.mjs';
@@ -15,7 +15,7 @@ import { proposeFocus, proofSheets, setPoint, verify, loadFocus } from './lib/fo
 import { clock, parseRange } from './lib/vision.mjs';
 import { tools } from './lib/tools.mjs';
 import { actionTimeline } from './lib/actions.mjs';
-import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits } from './lib/workflow.mjs';
+import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits, intentFile } from './lib/workflow.mjs';
 import { writePlan, USER_TEMPLATE } from './lib/plan.mjs';
 
 // The command is the first word that is not an option or an option's value (options may come first).
@@ -45,6 +45,8 @@ function save(job, stage) {
   writeFileSync(jobFile, JSON.stringify(data, null, 1));
   console.log('\nStage: ' + job.stage + '\nNext: ' + NEXT[job.stage]);
 }
+// The project of the job folder: where the plugin's hooks keep the user's ULiT request (.ulit/intent.json).
+function releaseIntent() { try { rmSync(intentFile(resolve(jobDir, '..')), {force: true}); } catch { /* none */ } }
 function fail(message) { console.error('\n✗ ' + message); process.exit(1); }
 // "2:30", "150", "2 min", "natural" (= no target: the film keeps the length of its content).
 function parseDuration(v) {
@@ -96,6 +98,7 @@ switch (command) {
     tools();
     // Voice or captions is a storytelling choice, asked at stop 2 (story-mode --narration), not here: cleanup uses neither.
     save({source: resolve(video), created: new Date().toISOString(), approvals: {}, dir: jobDir}, 'started');
+    releaseIntent(); // the job itself now marks the project as ULiT work
     console.log('Job folder: ' + jobDir);
     break;
   }
@@ -268,6 +271,14 @@ switch (command) {
     save(job, ['plan-review', 'plan-approved', 'done'].includes(job.stage) ? 'plan-draft' : undefined);
     break;
   }
+  case 'release': {
+    // The user wants a different kind of video in this project (asked and confirmed): HyperFrames' own video skills
+    // are no longer refused because of an earlier ULiT request. A job in progress still keeps them out.
+    releaseIntent();
+    console.log('The ULiT request is released for this project; HyperFrames\' own video skills may be used' +
+      (existsSync(jobFile) && !['done'].includes(load().stage) ? ' once no ULiT job is in progress (one is).' : '.'));
+    break;
+  }
   case 'narration': {
     // Voice or captions only; a production setting, so it does not change the approved story.
     const job = load();
@@ -332,5 +343,6 @@ Until then the video can be made with captions only: ulit.mjs narration none`);
   plan [--edits-applied]         write storytelling/production-plan.md (needs passing qa; keeps earlier versions; stops if
                                  the user edited the document by hand until their edits are in story.json)
   produce [--draft]              narration, build and render (needs both approvals)
-  status                         where the job is and what comes next`);
+  status                         where the job is and what comes next
+  release                        the user wants another kind of video here: stop refusing HyperFrames' own video skills`);
 }

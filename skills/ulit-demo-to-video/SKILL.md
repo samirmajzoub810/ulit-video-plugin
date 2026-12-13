@@ -18,9 +18,14 @@ or the generated plan by hand, never run build/render directly; any later change
 The user can give feedback at any stop, as often as they want; nothing restarts.
 
 **In HyperFrames Desktop** its own video skills are also loaded. Do the whole job with this workflow: don't plan, cut or
-produce the recording with moment-film, storyboard, reverse-any-video, viral-clone or similar (the hooks refuse them
-while a job is in progress); the `hyperframes` reference skills may be read for composition rules. If the user wants a
-different kind of video, ask whether to make it in another project folder.
+produce the recording with moment-film, storyboard, reverse-any-video, viral-clone or similar (the hooks refuse them, and
+their files, from the user's first ULiT request); the `hyperframes` reference skills may be read for composition rules.
+Desktop may append an "ability" to the user's message (`[ability "Storyboard": …]`): for ULiT work, don't follow a
+Storyboard ability; ask the user if they really want a storyboard instead. While a job is in progress, edit only files
+in `ulit-job/` and `storytelling/`; other project files need the user's confirmation. If the user wants a different kind
+of video, ask; for a job in progress suggest another project folder, otherwise run `release` after they confirm. When
+the user asks how to stop HyperFrames' overlapping plugins, offer `/ulit-tutorial:setup hyperframes-off` (it applies to
+all their Desktop projects; `hyperframes-on` reverses it).
 
 ## 0. Ready?
 

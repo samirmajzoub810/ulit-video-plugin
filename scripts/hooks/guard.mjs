@@ -2,23 +2,39 @@
 //  - "ulit.mjs approve" is denied unless the user approved in their own words after the deliverable was presented;
 //    otherwise the user is asked to confirm in a dialog (where the permission mode shows dialogs). Inside HyperFrames
 //    Desktop the recorded words are enough (allow): its background runs have no dialogs, where "ask" means refusal.
-//  - While a job is in progress, HyperFrames' own whole-video skills (moment-film, storyboard…) may not take it over.
+//  - Once the user asked for a ULiT tutorial (from the first message) or while a job is in progress, HyperFrames' own
+//    whole-video skills (moment-film, storyboard…) may not take it over — neither as a skill nor by reading their files.
+//  - While a job is in progress, edits to other files of the project (outside ulit-job/ and storytelling/) need the
+//    user's confirmation: Desktop workflows must not change the project as a side effect.
 //  - The job state, the evidence file and the generated production plan cannot be edited by hand.
 //  - build.mjs / render.mjs are not run directly on a job: production goes through "ulit.mjs produce".
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve, relative, isAbsolute } from 'node:path';
 import { existsSync } from 'node:fs';
 import { input, out, safe, jobForCommand, jobsIn } from './common.mjs';
-import { approvalEvidence, activeJobs, competingSkill } from '../lib/workflow.mjs';
+import { approvalEvidence, activeJobs, competingSkill, competingSkillFile, ulitIntent } from '../lib/workflow.mjs';
 
 const decide = (decision, reason) => out({hookSpecificOutput: {hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason}});
 safe(async () => {
   const {tool_name: tool, tool_input: ti = {}, cwd} = await input();
+  // Why HyperFrames' whole-video skills are refused here (null = they are not).
+  const ulitBusy = () => {
+    const job = activeJobs(jobsIn(cwd))[0];
+    if (job) return `A ULiT tutorial video is in progress in this project (stage "${job.stage}")`;
+    return ulitIntent(cwd) ? 'The user asked for a ULiT tutorial from their recording in this project' : null;
+  };
+  const refuse = (busy, name) => decide('deny', `${busy}. Do it with the skill ulit-tutorial:ulit-demo-to-video, not ${name}. ` +
+    'If the user asks for a different kind of video, ask them; for a job in progress suggest another project folder, ' +
+    'otherwise run "bash \${CLAUDE_PLUGIN_ROOT}/bin/ulit release" after they confirm.');
   if (tool === 'Skill') {
     const name = competingSkill(ti.skill ?? ti.command ?? ti.name);
-    const job = name && activeJobs(jobsIn(cwd))[0];
-    if (job) return decide('deny', `A ULiT tutorial video is in progress in this project (stage "${job.stage}"). Continue it with ` +
-      `the skill ulit-tutorial:ulit-demo-to-video, not ${name}. If the user asks for a different kind of video, ask them ` +
-      'whether to make it in another project folder.');
+    const busy = name && ulitBusy();
+    if (busy) return refuse(busy, name);
+    return;
+  }
+  if (tool === 'Read') {
+    const name = competingSkillFile(ti.file_path);
+    const busy = name && ulitBusy();
+    if (busy) return refuse(busy, name);
     return;
   }
   if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) {
@@ -28,6 +44,17 @@ safe(async () => {
     if (/[\\/]plan-generated\.md$/.test(path)) return decide('deny', 'plan-generated.md is the plugin\'s record of what it wrote (it detects the user\'s own edits to the plan); do not edit it.');
     if (/[\\/]storytelling[\\/](versions[\\/])?production-plan(-v\d+)?\.md$/.test(path))
       return decide('deny', 'production-plan.md is generated: change story.json (the plan data), then run "ulit.mjs plan".');
+    // Other files of the project while a ULiT video is in progress: only with the user's confirmation.
+    const job = activeJobs(jobsIn(cwd))[0];
+    if (job && path && cwd) {
+      const rel = relative(resolve(cwd), resolve(cwd, path));
+      const inside = rel && !rel.startsWith('..') && !isAbsolute(rel);
+      // Our folders: storytelling/, .ulit/ and every job folder (ulit-job/, or <name>/ for a second video).
+      const top = rel.split(/[\\/]/)[0];
+      const ours = ['storytelling', '.ulit'].includes(top) || jobsIn(cwd).some((j) => basename(j.dir) === top);
+      if (inside && !ours) return decide('ask', `A ULiT video is in progress here; this changes ${rel}, outside its folders (ulit-job/, storytelling/). ` +
+        'Allow it only if you asked for this change.');
+    }
     return;
   }
   if (!['Bash', 'PowerShell'].includes(tool)) return;

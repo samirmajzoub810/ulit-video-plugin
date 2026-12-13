@@ -2,6 +2,7 @@
 // Checks what the ULiT video workflow needs and explains in plain words what is missing.
 //   node scripts/setup.mjs           check (doctor)
 //   node scripts/setup.mjs --voice   also check the ElevenLabs voice connection (only when the user wants a voice)
+//   node scripts/setup.mjs --hyperframes-overlap off|on   switch HyperFrames Desktop's overlapping plugins off (or back on)
 //   node scripts/setup.mjs --elevenlabs-key <key>   optional: store an ElevenLabs API key for this user (instead of the MCP connection)
 
 import { spawnSync } from 'node:child_process';
@@ -9,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { tools, hyperframes, dataDir, pluginRoot } from './lib/tools.mjs';
+import { OVERLAP_PLUGINS, overlapKey } from './lib/workflow.mjs';
 
 const ok = (m) => console.log('  ✓ ' + m), bad = (m) => { console.log('  ✗ ' + m); problems++; }, info = (m) => console.log('  · ' + m);
 let problems = 0;
@@ -47,6 +49,38 @@ const enabled = readJson(join(config, 'settings.json')).enabledPlugins ?? {};
 const userScope = Object.entries(enabled).some(([id, on]) => on && id.startsWith('ulit-tutorial@'));
 if (userScope) ok('Plugin installed for your user: HyperFrames Desktop can use it (tick ulit-tutorial under Skills, once per project)');
 else info('Plugin not installed for your user, so HyperFrames Desktop will not see it. To use it there: claude plugin install ulit-tutorial@ulit --scope user');
+
+// HyperFrames Desktop plugins that duplicate or redirect our work (moment-film, workflow routing, clipper, voiceover,
+// channel-style). Only on request: "enabledPlugins": {"<name>@inline": false} in the user's Claude Code settings, the
+// one switch Desktop's Claude Code honours for its own plugins. Applies to every Desktop project using Claude Code.
+const settingsFile = join(config, 'settings.json');
+const overlapArg = process.argv.indexOf('--hyperframes-overlap');
+const want = overlapArg >= 0 ? process.argv[overlapArg + 1] : null;
+if (want !== null) {
+  if (!['on', 'off'].includes(want)) bad('Use --hyperframes-overlap off (switch the overlapping HyperFrames plugins off) or on (back on).');
+  else {
+    let settings = {}, valid = true;
+    if (existsSync(settingsFile)) { try { settings = JSON.parse(readFileSync(settingsFile, 'utf8')); } catch { valid = false; } }
+    if (!valid) bad('Your Claude Code settings file is not valid JSON (' + settingsFile + '); nothing was changed.');
+    else {
+      const ep = {...(settings.enabledPlugins ?? {})};
+      for (const p of OVERLAP_PLUGINS) {
+        if (want === 'off') ep[overlapKey(p.name)] = false;
+        else if (ep[overlapKey(p.name)] === false) delete ep[overlapKey(p.name)];
+      }
+      settings.enabledPlugins = ep;
+      mkdirSync(config, {recursive: true});
+      writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
+      ok(`HyperFrames overlapping plugins switched ${want} (${OVERLAP_PLUGINS.length}) in ${settingsFile}. Effective from the next Desktop chat.`);
+    }
+  }
+}
+{
+  const ep = readJson(settingsFile).enabledPlugins ?? {};
+  const off = OVERLAP_PLUGINS.filter((p) => ep[overlapKey(p.name)] === false);
+  if (off.length === OVERLAP_PLUGINS.length) ok('HyperFrames overlapping plugins are off (' + OVERLAP_PLUGINS.map((p) => p.name.replace('hyperframes-', '')).join(', ') + ')');
+  else info(`HyperFrames overlapping plugins: ${OVERLAP_PLUGINS.length - off.length} of ${OVERLAP_PLUGINS.length} on (they can compete with ULiT in Desktop). To switch them off: setup --hyperframes-overlap off`);
+}
 
 // The /ulit-video shortcut: HyperFrames Desktop's / menu lists personal skills but not plugins.
 const shortcut = join(config, 'skills', 'ulit-video', 'SKILL.md');
