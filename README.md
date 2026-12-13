@@ -117,8 +117,9 @@ skills are always on. Once per project:
 
 Plugins do not appear in Desktop's `/` menu; the `/ulit-video` shortcut is there for that.
 
-**Recommended once (optional):** HyperFrames Desktop always loads some plugins of its own that do the same job as ULiT
-or redirect your request elsewhere. Switch them off with:
+**Once per person:** HyperFrames Desktop always loads some plugins of its own that do the same job as ULiT or redirect
+your request elsewhere. The first time you use the plugin in Desktop, Claude asks whether to switch them off; answer yes
+or no (it remembers, and only asks again if a plugin update adds new ones). You can also do it yourself any time:
 
 ```text
 /ulit-tutorial:setup hyperframes-off
@@ -185,7 +186,7 @@ Update the plugin later with `claude plugin marketplace update ulit`, then `clau
 
 ```text
 git clone https://github.com/samirmajzoub810/ulit-video-plugin.git && cd ulit-video-plugin
-bash bin/ulit selftest     # 34 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
+bash bin/ulit selftest     # 35 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
 bash bin/ulit setup        # tool check
 bash bin/ulit help         # workflow commands
 claude --plugin-dir .      # try local changes without installing

@@ -342,6 +342,25 @@ check('setup: HyperFrames overlapping plugins switch off and back on, other sett
   const on = settings();
   if (on.theme !== 'dark' || JSON.stringify(on.enabledPlugins) !== JSON.stringify({'ulit-tutorial@ulit': true})) throw new Error(JSON.stringify(on));
 });
+check('Desktop: the overlap offer is made once inside Desktop, remembered, and repeated only for new plugin names', () => {
+  const cfg = join(tmp, 'offer-config'), home = join(tmp, 'offer-home'), dir = join(tmp, 'offer-project');
+  mkdirSync(cfg, {recursive: true}); mkdirSync(dir, {recursive: true});
+  writeFileSync(join(cfg, 'settings.json'), '{}');
+  const env = {CLAUDE_CONFIG_DIR: cfg, ULIT_VIDEO_HOME: home};
+  const offered = (prompt, desktop = true) => /Should I switch them off/.test(
+    hook('prompt', {cwd: dir, prompt}, {...env, HYPERFRAMES_DESKTOP_PROJECT: desktop ? dir : ''})?.hookSpecificOutput?.additionalContext ?? '');
+  if (offered('hello', false)) throw new Error('offered outside Desktop');
+  if (!offered('hello')) throw new Error('not offered inside Desktop');
+  if (offered('and another thing')) throw new Error('offered twice');
+  // A plugin update that adds a name the user was never asked about asks again.
+  const decision = JSON.parse(readFileSync(join(home, 'desktop.json'), 'utf8'));
+  writeFileSync(join(home, 'desktop.json'), JSON.stringify({...decision, list: decision.list.slice(1)}));
+  if (!offered('hi again')) throw new Error('not offered for a new plugin name');
+  // Once they are off, nothing is offered.
+  spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'setup.mjs'), '--hyperframes-overlap', 'off'], {encoding: 'utf8', env: {...process.env, ...env}});
+  writeFileSync(join(home, 'desktop.json'), '{}');
+  if (offered('hello once more')) throw new Error('offered although the plugins are off');
+});
 check('hooks: job state and generated plan cannot be edited by hand', () => {
   for (const file_path of [join(project, 'ulit-job', 'job.json'), join(project, '.ulit', 'turns.jsonl'), join(project, 'storytelling', 'production-plan.md')])
     if (hook('guard', {tool_name: 'Write', cwd: project, tool_input: {file_path}})?.hookSpecificOutput?.permissionDecision !== 'deny') throw new Error(file_path);

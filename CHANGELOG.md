@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.1 — one-time offer to switch off HyperFrames' overlapping plugins
+- The first time the plugin runs inside HyperFrames Desktop with those plugins on, the message hook asks Claude to offer,
+  once, to switch them off (yes → `setup --hyperframes-overlap off`, no → `keep`). The answer is remembered per user in
+  `~/.ulit-video/desktop.json`; a plugin update that adds new names asks again for those only. Never outside Desktop,
+  never twice in a chat. Self-test 34 → 35 checks; real Desktop-style session: Claude answered, then asked once, ran no
+  command.
+
 ## 0.12.0 — HyperFrames Desktop: overlapping plugins and stronger guards
 - `setup --hyperframes-overlap off|on` (`/ulit-tutorial:setup hyperframes-off|on`): switches Desktop's overlapping plugins
   (moment-film, workflow-language, workflow-recipes, hyperclipper, voiceover, channel-style) off or back on in the

@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { tools, hyperframes, dataDir, pluginRoot } from './lib/tools.mjs';
-import { OVERLAP_PLUGINS, overlapKey } from './lib/workflow.mjs';
+import { OVERLAP_PLUGINS, overlapKey, saveOverlapDecision } from './lib/workflow.mjs';
 
 const ok = (m) => console.log('  ✓ ' + m), bad = (m) => { console.log('  ✗ ' + m); problems++; }, info = (m) => console.log('  · ' + m);
 let problems = 0;
@@ -57,7 +57,8 @@ const settingsFile = join(config, 'settings.json');
 const overlapArg = process.argv.indexOf('--hyperframes-overlap');
 const want = overlapArg >= 0 ? process.argv[overlapArg + 1] : null;
 if (want !== null) {
-  if (!['on', 'off'].includes(want)) bad('Use --hyperframes-overlap off (switch the overlapping HyperFrames plugins off) or on (back on).');
+  if (!['on', 'off', 'keep'].includes(want)) bad('Use --hyperframes-overlap off (switch the overlapping HyperFrames plugins off), on (back on) or keep (leave them, do not ask again).');
+  else if (want === 'keep') { saveOverlapDecision('keep'); ok('HyperFrames plugins left as they are; the plugin will not ask again (setup --hyperframes-overlap off switches them off later).'); }
   else {
     let settings = {}, valid = true;
     if (existsSync(settingsFile)) { try { settings = JSON.parse(readFileSync(settingsFile, 'utf8')); } catch { valid = false; } }
@@ -71,6 +72,7 @@ if (want !== null) {
       settings.enabledPlugins = ep;
       mkdirSync(config, {recursive: true});
       writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
+      saveOverlapDecision(want);
       ok(`HyperFrames overlapping plugins switched ${want} (${OVERLAP_PLUGINS.length}) in ${settingsFile}. Effective from the next Desktop chat.`);
     }
   }

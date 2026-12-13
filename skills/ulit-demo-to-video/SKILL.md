@@ -23,9 +23,10 @@ their files, from the user's first ULiT request); the `hyperframes` reference sk
 Desktop may append an "ability" to the user's message (`[ability "Storyboard": …]`): for ULiT work, don't follow a
 Storyboard ability; ask the user if they really want a storyboard instead. While a job is in progress, edit only files
 in `ulit-job/` and `storytelling/`; other project files need the user's confirmation. If the user wants a different kind
-of video, ask; for a job in progress suggest another project folder, otherwise run `release` after they confirm. When
-the user asks how to stop HyperFrames' overlapping plugins, offer `/ulit-tutorial:setup hyperframes-off` (it applies to
-all their Desktop projects; `hyperframes-on` reverses it).
+of video, ask; for a job in progress suggest another project folder, otherwise run `release` after they confirm. The
+first time the plugin runs in Desktop, the hook asks you to offer switching off HyperFrames' overlapping plugins: ask
+once; yes → `setup --hyperframes-overlap off`, no → `setup --hyperframes-overlap keep` (never asked again). If the user
+asks later, `/ulit-tutorial:setup hyperframes-off` / `hyperframes-on` (it applies to all their Desktop projects).
 
 ## 0. Ready?
 

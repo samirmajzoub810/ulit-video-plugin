@@ -4,7 +4,7 @@
 import { input, out, safe, jobsIn } from './common.mjs';
 import { STAGES, isRealUserText, recordTurn, looksLikeApproval, isExplicitApproval, activeJobs, looksLikeTutorialRequest,
   reviewOf, approvalEvidence, recordApproval, versionMentioned, planEdits, writePlanEdits, markIntent, ulitIntent, abilitiesIn,
-  CONFLICTING_ABILITIES } from '../lib/workflow.mjs';
+  CONFLICTING_ABILITIES, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER } from '../lib/workflow.mjs';
 
 const STEER = 'Use the skill ulit-tutorial:ulit-demo-to-video (plugin ulit-tutorial) for this recording. Do not plan, cut or ' +
   'produce it with HyperFrames\' own video skills (moment-film, storyboard, reverse-any-video, viral-clone, style-sampling, ' +
@@ -43,6 +43,10 @@ function abilityNote(prompt) {
 safe(async () => {
   const {prompt, cwd} = await input();
   if (!isRealUserText(prompt)) return;
+  // Inside HyperFrames Desktop, once per user: offer to switch off the Desktop plugins that overlap with ULiT.
+  let offer = '';
+  if (shouldOfferOverlap()) { saveOverlapDecision('asked'); offer = 'ULiT video plugin (HyperFrames Desktop, once): ' + OVERLAP_OFFER; }
+  const send = (text) => { const all = [text, offer].filter(Boolean).join('\n'); if (all) out({hookSpecificOutput: {hookEventName: 'UserPromptSubmit', additionalContext: all}}); };
   const jobs = jobsIn(cwd);
   if (!jobs.length) {
     // No job yet: a request to turn a recording of this project into a tutorial is remembered (competing skills are
@@ -51,12 +55,11 @@ safe(async () => {
     const asks = looksLikeTutorialRequest(prompt, cwd);
     if (asks) markIntent(cwd, prompt);
     const ability = asks || ulitIntent(cwd) ? abilityNote(prompt) : '';
-    if (!asks && !ability) return;
-    out({hookSpecificOutput: {hookEventName: 'UserPromptSubmit', additionalContext: [
+    if (!asks && !ability) return send('');
+    return send([
       asks ? 'ULiT video plugin: this reads as a request to turn a recorded product demo into a ULiT tutorial video. ' + STEER +
         ' If the user clearly wants a different kind of video, ask them first.' : 'ULiT video plugin: the user asked for a ULiT tutorial in this project.',
-      ability].filter(Boolean).join('\n')}});
-    return;
+      ability].filter(Boolean).join('\n'));
   }
   recordTurn(cwd, prompt);
   const approval = autoApprove(jobs, prompt);
@@ -71,6 +74,5 @@ safe(async () => {
     return line;
   });
   const ability = activeJobs(jobs).length ? abilityNote(prompt) : '';
-  out({hookSpecificOutput: {hookEventName: 'UserPromptSubmit', additionalContext: 'ULiT video workflow:\n' +
-    (approval ? approval + '\n' : '') + notes.join('\n') + (activeJobs(jobs).length ? '\n' + STEER : '') + (ability ? '\n' + ability : '')}});
+  send('ULiT video workflow:\n' + (approval ? approval + '\n' : '') + notes.join('\n') + (activeJobs(jobs).length ? '\n' + STEER : '') + (ability ? '\n' + ability : ''));
 });

@@ -2,6 +2,7 @@
 // Used by ulit.mjs and by the plugin hooks (scripts/hooks/*), so both apply exactly the same rules.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
 export const STAGES = {
@@ -63,6 +64,35 @@ export const OVERLAP_PLUGINS = [
   {name: 'hyperframes-channel-style', why: 're-edits talking-head clips; not for product demos'},
 ];
 export const overlapKey = (name) => name + '@inline';
+
+// The one-time offer: the first time the plugin runs inside HyperFrames Desktop with those plugins still on, Claude asks
+// the user once whether to switch them off. The answer (off / keep / on) is remembered per user in ~/.ulit-video/
+// desktop.json; a plugin update that adds names to the list asks again, for the new ones only.
+export const claudeSettingsFile = () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json');
+const offerFile = () => join(process.env.ULIT_VIDEO_HOME ?? join(homedir(), '.ulit-video'), 'desktop.json');
+export function overlapStillOn() {
+  let ep = {};
+  try { ep = JSON.parse(readFileSync(claudeSettingsFile(), 'utf8')).enabledPlugins ?? {}; } catch { /* no settings */ }
+  return OVERLAP_PLUGINS.map((p) => p.name).filter((n) => ep[overlapKey(n)] !== false);
+}
+export function overlapDecision() { try { return JSON.parse(readFileSync(offerFile(), 'utf8')); } catch { return null; } }
+export function saveOverlapDecision(answer) {
+  mkdirSync(dirname(offerFile()), {recursive: true});
+  writeFileSync(offerFile(), JSON.stringify({answer, at: new Date().toISOString(), list: OVERLAP_PLUGINS.map((p) => p.name)}, null, 1));
+}
+export function shouldOfferOverlap() {
+  if (!process.env.HYPERFRAMES_DESKTOP_PROJECT) return false; // only inside HyperFrames Desktop
+  const on = overlapStillOn();
+  if (!on.length) return false;
+  const d = overlapDecision();
+  return !d || on.some((n) => !(d.list ?? []).includes(n)); // never asked, or names the user was not asked about
+}
+export const OVERLAP_OFFER = 'Once, at a natural moment in your reply (for example together with your first question), ask the user: ' +
+  '"HyperFrames Desktop has some built-in workflows that do the same job as ULiT or pull Claude in another direction ' +
+  '(product launch videos, clip picking, its own narration and workflow routing). Should I switch them off? It applies to ' +
+  'all your HyperFrames projects, and you can switch them back on any time." Yes → run ' +
+  '`bash "${CLAUDE_PLUGIN_ROOT}/bin/ulit" setup --hyperframes-overlap off`; no → run the same with `--hyperframes-overlap keep` ' +
+  '(remembered, never asked again). Do not ask again in this chat.';
 
 // A competing skill's own files (SKILL.md, references) — reading them is the same as loading the skill.
 export function competingSkillFile(path) {

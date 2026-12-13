@@ -13,3 +13,4 @@ Options, only when the user wrote them after the command (or asked for them in t
   voiceover, channel-style). Say that it applies to every HyperFrames Desktop project using Claude Code, from the next
   chat, and that `hyperframes-on` switches them back on.
 - `hyperframes-on` → add `--hyperframes-overlap on`.
+- The user declined the one-time offer → `--hyperframes-overlap keep` (remembered; not asked again).
