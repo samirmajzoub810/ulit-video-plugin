@@ -1,7 +1,8 @@
 // PreToolUse: keeps the workflow honest.
-//  - "ulit.mjs approve" is denied unless the user approved in their own words after the deliverable was presented;
-//    otherwise the user is asked to confirm in a dialog (where the permission mode shows dialogs). Inside HyperFrames
-//    Desktop the recorded words are enough (allow): its background runs have no dialogs, where "ask" means refusal.
+//  - "ulit.mjs approve" is denied unless the user replied after the deliverable was presented (what the reply means is
+//    Claude's to judge). Then the user is asked to confirm in a dialog (where the permission mode shows dialogs). Inside
+//    HyperFrames Desktop the reply is enough: its background runs have no dialogs, where "ask" means refusal. Only an
+//    approve command that does nothing else is allowed there; a chained one goes through the normal permissions.
 //  - Once the user asked for a ULiT tutorial (from the first message) or while a job is in progress, HyperFrames' own
 //    whole-video skills (moment-film, storyboard…) may not take it over — neither as a skill nor by reading their files.
 //  - While a job is in progress, edits to other files of the project (outside ulit-job/ and storytelling/) need the
@@ -27,6 +28,9 @@ function writesJobState(cmd) {
   }
   return false;
 }
+// "approve" alone (optionally after a "cd", with a --job): safe to allow without a prompt.
+const ARG = String.raw`(?:"[^"$\`]*"|'[^']*'|[^\s;&|<>$\`"']+)`;
+const APPROVE_ALONE = new RegExp(String.raw`^\s*(?:cd\s+${ARG}\s*(?:&&|;)\s*)?(?:(?:bash|node)\s+)?(?:"[^"\`;&|]*ulit(?:\.mjs)?"|[^\s;&|]*ulit(?:\.mjs)?)\s+approve\s+(?:cleanup|story)(?:\s+--[\w-]+(?:[ =]${ARG})?)*\s*(?:2>&1)?\s*$`);
 const decide = (decision, reason) => out({hookSpecificOutput: {hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason}});
 safe(async () => {
   const {tool_name: tool, tool_input: ti = {}, cwd} = await input();
@@ -92,12 +96,13 @@ safe(async () => {
     const job = jobForCommand(cmd, cwd);
     if (!job) return;
     const ev = approvalEvidence(job, {hooksActive: true});
-    if (ev.hooks && !ev.turn) return decide('deny', 'The user has not approved in their own words since you presented it' +
-      (ev.latest ? ` (their last message: "${ev.latest.text.slice(0, 160)}")` : '') + '. Present it, ask for feedback or approval, and wait for their reply.');
+    if (ev.hooks && !ev.turn) return decide('deny', 'The user has not replied since you presented it. Present it, ask for feedback or approval, and wait for their reply.');
     const what = /approve\s+(cleanup|story)/.exec(cmd)?.[1] ?? 'this step';
     const label = what === 'cleanup' ? 'cleaned demo' : what === 'story' ? 'production plan' : what;
-    if (ev.turn && process.env.HYPERFRAMES_DESKTOP_PROJECT)
-      return decide('allow', `The user approved the ${label} in their own words: "${ev.turn.text.slice(0, 160)}".`);
+    if (ev.turn && process.env.HYPERFRAMES_DESKTOP_PROJECT) {
+      if (!APPROVE_ALONE.test(cmd)) return;
+      return decide('allow', `Approval of the ${label}, from the user's reply: "${ev.turn.text.slice(0, 160)}".`);
+    }
     return decide('ask', `Record your approval of the ${label}` +
       (ev.turn ? ` (you wrote: "${ev.turn.text.slice(0, 160)}")` : '') + '?');
   }

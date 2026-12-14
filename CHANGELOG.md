@@ -11,9 +11,10 @@
   need the user's answer; a changed recording or a new analysis cancels approvals.
 - **Bars:** browser tabs, address bar and taskbar can be hidden on request (`adjust --hide-bars`).
 - The Stop hook accepts a request for a reply without a question mark (no more repeated reminders).
-- **Less strict approvals:** natural replies ("sounds good", "I like it", "approved, no changes needed") are recorded;
-  for a bare "ok"/"yes" Claude judges from what it asked and may run `approve`. No particular wording is ever asked for.
-  Refusals, change requests and questions still never count.
+- **Approvals by meaning, not wording:** Claude judges whether the reply means yes (any wording or language) and records
+  it with `approve`; no words are matched and none is ever asked for. The plugin checks facts only: a reply after the
+  cleaned demo or plan was shown, and the current version. The user's exact words are saved with the approval. Inside
+  Desktop only an `approve` command that does nothing else is allowed without a prompt.
 - **Uploaded recordings:** "clean this video" now starts the ULiT workflow when the project holds a recording.
 - Self-test: 10 checks added.
 

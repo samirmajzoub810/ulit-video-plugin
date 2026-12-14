@@ -1,41 +1,26 @@
-// UserPromptSubmit: record the user's own words (evidence for approvals), record an explicit approval of the current
-// version directly in job.json (no command from Claude needed), remind Claude of the current stage, and steer a request
+// UserPromptSubmit: record the user's own words (evidence for approvals), remind Claude of the current stage and of what
+// waits for approval, and steer a request
 // for a tutorial to the ULiT workflow instead of HyperFrames' own video skills.
 import { input, out, safe, jobsIn } from './common.mjs';
-import { STAGES, isRealUserText, recordTurn, isExplicitApproval, activeJobs, looksLikeTutorialRequest,
-  reviewOf, approvalEvidence, recordApproval, versionMentioned, planEdits, writePlanEdits, markIntent, ulitIntent, abilitiesIn,
-  CONFLICTING_ABILITIES, mayBeApproval, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER, approvalTarget, userWords, withoutDesktopContext } from '../lib/workflow.mjs';
+import { STAGES, isRealUserText, recordTurn, activeJobs, looksLikeTutorialRequest, reviewOf, planEdits, writePlanEdits,
+  markIntent, ulitIntent, abilitiesIn, CONFLICTING_ABILITIES, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER,
+  userWords, withoutDesktopContext } from '../lib/workflow.mjs';
 
 const STEER = 'Use the skill ulit-tutorial:ulit-demo-to-video (plugin ulit-tutorial) for this recording. Do not plan, cut or ' +
   'produce it with HyperFrames\' own video skills (moment-film, storyboard, reverse-any-video, viral-clone, style-sampling, ' +
   'slideshow…); the hyperframes reference skills may still be read for composition rules.';
 
-// The user's message approves the deliverable waiting for review: record it now, with the same rules as "approve".
-// Returns a note for Claude, or null when the message is not an approval.
-function autoApprove(jobs, prompt) {
+// Something waits for the user's approval: Claude judges what this message means (any wording, any language) and, for a
+// yes, records it with "approve". The command checks that the reply and the version are the current ones.
+function approvalNote(jobs) {
   const waiting = jobs.filter((j) => reviewOf(j.stage));
-  if (!waiting.length || !mayBeApproval(prompt)) return null;
-  if (!isExplicitApproval(prompt)) {
-    const what = reviewOf(waiting[0].stage);
-    return `Nothing was recorded yet. If this reply is their yes to the ${what === 'cleanup' ? 'cleaned demo' : 'production plan'} you asked about, run ` +
-      `"approve ${what}" now and continue. If it answers something else, or they also ask for a change, do not; ask in plain words. Never require a particular word or command.`;
-  }
-  if (waiting.length > 1) return 'Several videos are waiting for approval in this project, so nothing was recorded: ask the user which one they approve.';
-  const job = waiting[0], what = reviewOf(job.stage);
-  const label = what === 'cleanup' ? 'cleaned demo' : 'production plan';
-  const target = approvalTarget(prompt);
-  if (target && target !== what)
-    return target === 'both' ? `The user's message names both the cleaned demo and the production plan, but only the ${label} is waiting: nothing was recorded. Ask which one they approve.`
-      : `The user approved the ${target === 'cleanup' ? 'cleaned demo' : 'production plan'}, but what is waiting for approval is the ${label}: nothing was recorded. Tell them, and ask about the ${label}.`;
-  const named = versionMentioned(prompt);
-  if (what === 'story' && named !== null && named !== job.planVersion)
-    return `The user approved version ${named}, but the current production plan is version ${job.planVersion ?? '?'}: nothing was recorded. Tell them which version is current and what changed, and ask again.`;
-  const ev = approvalEvidence(job, {hooksActive: true});
-  if (!ev.turn) return null;
-  const r = recordApproval(job, what, {turn: ev.turn});
-  if (!r.ok) return `The user approved the ${label}, but it could not be recorded: ${r.reason}. Do that first, present the current version again and ask.`;
-  return `The user approved the ${label} in their own words; the plugin recorded it in job.json (stage now "${r.stage}"). ` +
-    'Do not run "approve" — it is done. Confirm it in one sentence and continue with the next step.';
+  return waiting.map((job) => {
+    const what = reviewOf(job.stage);
+    return `The ${what === 'cleanup' ? 'cleaned demo' : 'production plan' + (job.planVersion ? ' (version ' + job.planVersion + ')' : '')} of ${job.dir} is waiting for the user's approval. ` +
+      `Judge what their message means. A yes, however they word it → run "approve ${what}" now, as a command on its own${waiting.length > 1 ? ' with --job "' + job.dir + '"' : ''}, ` +
+      'then continue. A no, a change request, a question, an answer to something else, a yes to another version, or real doubt → do not approve: ' +
+      'handle it, or ask in plain words. Never require a particular word or command.';
+  }).join('\n') || null;
 }
 
 // HyperFrames Desktop appends "abilities" to the user's message ([ability "Storyboard": …]). The text cannot be removed;
@@ -71,11 +56,11 @@ safe(async () => {
       ability].filter(Boolean).join('\n'));
   }
   recordTurn(cwd, words);
-  const approval = autoApprove(jobs, words);
+  const approval = approvalNote(jobs);
   const notes = jobs.map((j) => {
     const st = STAGES[j.stage] ?? {};
     let line = `- ${j.dir}: stage "${j.stage}". Next: ${st.next ?? 'run status'}`;
-    if (st.review && !approval) line += `\n  If the message asks for changes, apply them and present the new version; do not approve.`;
+    if (st.review) line += `\n  If the message asks for changes, apply them and present the new version; do not approve.`;
     if (st.ask) line += `\n  Their message may answer the pending question (${st.waiting}).`;
     const edits = planEdits(j.dir);
     if (edits.edited) line += `\n  The user edited production-plan.md by hand (${edits.changes.length} changed line(s), see ${writePlanEdits(j.dir, edits)}). ` +

@@ -190,8 +190,8 @@ switch (command) {
     break;
   }
   case 'approve': {
-    // Normally the plugin's message hook records the approval itself the moment the user approves in chat. This command
-    // is the fallback (no hooks, e.g. Codex) and applies the same rules (lib/workflow.mjs recordApproval).
+    // Claude runs this when the user's reply means yes. It records their exact words, and only for the current version
+    // (lib/workflow.mjs recordApproval). Without hooks (e.g. Codex) the approval is marked "agent-reported".
     const job = load();
     const what = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
     if (!['cleanup', 'story'].includes(what)) fail('approve cleanup | approve story');
@@ -201,8 +201,7 @@ switch (command) {
       console.log(`Already approved by the user (${done.evidence}, "${String(done.note).slice(0, 80)}").`); save(job); break;
     }
     const ev = approvalEvidence(job);
-    if (ev.hooks && !ev.turn) fail('The user has not approved it in their own words since it was presented' +
-      (ev.latest ? ` (their last message: "${ev.latest.text.slice(0, 120)}")` : '') + '. Present it, ask, and wait for their answer.');
+    if (ev.hooks && !ev.turn) fail('The user has not replied since it was presented. Present it, ask, and wait for their answer.');
     const r = recordApproval(job, what, {turn: ev.turn, by: flag('by') ?? 'user', note: flag('note') ?? '', evidence: ev.hooks ? undefined : 'no hooks (agent-reported)'});
     if (!r.ok) fail('Cannot record the approval: ' + r.reason + '. ' + (NEXT[job.stage] ?? ''));
     console.log(`Approval of the ${r.label} recorded.`);
@@ -216,7 +215,10 @@ switch (command) {
     const mode = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
     if (!['claude', 'user'].includes(mode)) fail('Use: story-mode claude | story-mode user');
     // The three choices are the user's: they must have answered after the question could be asked.
-    const replies = turnsSince(projectDir(job.dir), job.stageAt);
+    // A long approving message may already hold the answers ("approved, you write it, with a voice, two minutes").
+    let replies = turnsSince(projectDir(job.dir), job.stageAt);
+    const said = String(job.approvals?.cleanup?.note ?? '');
+    if (replies && !replies.length && said.length > 40) replies = [{text: said}];
     if (job.stage === 'story-choice' && replies && !replies.length)
       fail('The user has not answered yet. Ask who writes the storytelling, how the narration should come across and how long the film should be, then wait.');
     if (replies?.length) job.storyChoiceReply = replies.map((t) => t.text).join(' / ').slice(0, 300);
@@ -397,7 +399,7 @@ No voice needed meanwhile: "narration text" (animated text) or "narration none" 
   clean [--focus 30:10-43:40]    phase 1: cleaned.mp4 at real speed; only pauses, blank screens and off-workflow parts go
         [--hide-bars|--show-bars]  crop browser tabs, address bar and taskbar (only if the user asks)
   adjust --restore a-b --remove a-b             apply the user's cleanup feedback
-  approve cleanup|story          record the user's approval (refused unless the user approved in their own words after it was presented)
+  approve cleanup|story          record the user's approval, when their reply means yes (refused if they have not replied since it was presented)
   actions                        list the important actions of the cleaned demo (for step labels)
   focus [--set n=x,y[,zoom|ring|none]] [--verify all|1,2] [--redo]   the exact element of each step + proof sheets
   qa                             automatic checks of camera, explanations, narration and story order

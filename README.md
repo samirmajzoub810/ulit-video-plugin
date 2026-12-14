@@ -25,7 +25,7 @@ guides you through three stops where you decide:
    animated opening in the ULiT / négoptim style, zooms only on typing, rings on the exact buttons and fields, chapter
    cards and an end card. The video stays editable in HyperFrames.
 
-The plugin enforces this order with Claude Code hooks: nothing is approved without your own words, and nothing is
+The plugin enforces this order with Claude Code hooks: nothing is approved before you have replied to what you were shown, and nothing is
 produced before both approvals.
 
 ---
@@ -174,7 +174,7 @@ of audio). Rendering takes about 2–3 minutes per minute of final video.
 | `bash` not found (Windows) | Install Git for Windows, then restart Claude Code. |
 | `claude plugin marketplace add` fails | Check the internet connection and that Git for Windows is installed, then try again. |
 | HyperFrames Desktop doesn't use the plugin | Agent must be **Claude Code**; tick **ulit-tutorial** under **Skills → Your skills** (once per project). Not listed? Install it with `--scope user` (see step 3) and restart Desktop. |
-| Approval is not taken into account | Reply in your own words after Claude shows the result ("approved", "yes, go ahead", "je valide"): the plugin records it immediately. A bare "ok" or "yes" is not enough, and feedback such as "yes but…" counts as a change request. |
+| Approval is not taken into account | Reply after Claude shows the result, in your own words ("yes", "looks good", "ça me va"). Claude judges what you mean; if it is unsure it asks. Update the plugin if it asks you for an exact word: that was an older version. |
 | The voice isn't used | Run `/mcp` and check that **elevenlabs** is connected, or continue with captions only. |
 | A HyperFrames workflow (storyboard, moment-film…) is refused | Expected while a ULiT tutorial is requested or in progress. For another kind of video, tell Claude; it asks you to confirm and releases the project, or use another project folder. |
 | Something else | Ask Claude: "show me the ULiT video status". Send the owner the `ulit-job/*.md` files and a screenshot. |

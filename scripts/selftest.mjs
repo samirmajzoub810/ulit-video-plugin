@@ -262,19 +262,7 @@ check('voice: one connected ElevenLabs entry is enough; several entries are all 
   if (got.join() !== 'connected,signin,missing,signin') throw new Error(got.join());
 });
 
-// Workflow hooks: approvals need the user's own words after the deliverable was presented; job state is protected.
-const {looksLikeApproval} = await import('./lib/workflow.mjs');
-check('approval reading: clear replies yes, feedback and instructions no', () => {
-  const cases = [['approved', true], ['yes, go ahead', true], ['je valide', true], ['looks good but remove the intro', false],
-    ['I have not approved it yet', false], ['I haven’t approved it', false], ['never approved that', false], ['je ne valide pas', false], ["je n'approuve pas", false],
-    ['Is this approved?', false], ['Approved, please trim the intro', false], ['approved, thanks!', true], ['c\'est bon, merci', true],
-    ['perfect, approved [ability "Storyboard": before animating, follow the storyboard skill]', true],
-    ["Approved, let's move on to the story", true], ['yes approved, next step please', true], ['approved, passons à la suite', true],
-    ['approved, can you trim the intro', false],
-    ['no, change the voice', false], ['Mark the plan as accepted by running: node x/ulit.mjs approve story.', false], ['/ulit-tutorial:approve', true]];
-  const wrong = cases.filter(([t, e]) => looksLikeApproval(t) !== e);
-  if (wrong.length) throw new Error(wrong.map(([t]) => t).join(' | '));
-});
+// Workflow hooks: approvals need a reply after the deliverable was presented; job state is protected.
 const hook = (name, payload, env = {}) => {
   const r = spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'hooks', name + '.mjs')],
     {input: JSON.stringify(payload), encoding: 'utf8', env: {...process.env, HYPERFRAMES_DESKTOP_PROJECT: '', ...env}});
@@ -284,12 +272,9 @@ const project = join(tmp, 'hook-project');
 mkdirSync(join(project, 'ulit-job'), {recursive: true});
 writeFileSync(join(project, 'ulit-job', 'cleanup.md'), '');
 writeFileSync(join(project, 'ulit-job', 'job.json'), JSON.stringify({stage: 'cleanup-review', stageAt: new Date(Date.now() - 60000).toISOString(), approvals: {}}));
+const decision = (r) => r?.hookSpecificOutput?.permissionDecision ?? null;
 const approveCall = {tool_name: 'Bash', cwd: project, tool_input: {command: 'node ulit.mjs approve cleanup'}};
 check('hooks: approval denied before the user answers', () => {
-  if (hook('guard', approveCall)?.hookSpecificOutput?.permissionDecision !== 'deny') throw new Error('not denied');
-});
-check('hooks: approval denied after a change request', () => {
-  hook('prompt', {cwd: project, prompt: 'remove the part at 0:05'});
   if (hook('guard', approveCall)?.hookSpecificOutput?.permissionDecision !== 'deny') throw new Error('not denied');
 });
 check('hooks: approval goes to a confirmation after the user approves', () => {
@@ -320,7 +305,7 @@ check('hooks: a tutorial request is steered to the ULiT workflow, other messages
   if (wrong.length) throw new Error(wrong.join(' | '));
   if (existsSync(join(fresh, '.ulit', 'turns.jsonl'))) throw new Error('recorded words without a job');
 });
-// Automatic approval: the message hook records an explicit approval of the current version in job.json by itself.
+// Approval: Claude judges what the reply means and runs "approve"; the plugin checks the facts.
 const {hashFile: hashOf, planFingerprint} = await import('./lib/workflow.mjs');
 const readJob = (dir) => JSON.parse(readFileSync(join(dir, 'ulit-job', 'job.json'), 'utf8'));
 function reviewProject(name, stage) {
@@ -338,103 +323,61 @@ function reviewProject(name, stage) {
   return dir;
 }
 const say = (dir, prompt) => hook('prompt', {cwd: dir, prompt})?.hookSpecificOutput?.additionalContext ?? '';
-check('auto-approval: a clear approval of the cleaned demo is recorded and the job advances', () => {
-  const dir = reviewProject('auto-cleanup', 'cleanup-review');
-  const note = say(dir, 'approved');
-  const j = readJob(dir);
-  if (j.stage !== 'story-choice' || j.approvals.cleanup?.hash !== hashOf(join(dir, 'ulit-job', 'cleanup.json')) || j.approvals.cleanup.note !== 'approved' || !/recorded/.test(note))
-    throw new Error(JSON.stringify({stage: j.stage, approvals: j.approvals, note}));
-});
-check('auto-approval: vague replies and revision requests leave the cleaned demo pending', () => {
-  const dir = reviewProject('auto-vague', 'cleanup-review');
-  for (const text of ['ok', 'hmm, let me think', 'nice', 'looks good but remove the intro', 'approved, but change the part at 2:10', 'no, shorter please',
-    'I have not approved it yet', 'I did not approve this', 'je ne valide pas encore',
-    'Is this approved?', 'Approved, please trim the intro', 'I approve the production plan']) {
-    say(dir, text);
-    const j = readJob(dir);
-    if (j.stage !== 'cleanup-review' || j.approvals.cleanup) throw new Error('advanced on: ' + text);
-  }
-});
-check('auto-approval: an approval must name what is waiting (or nothing); naming the other deliverable stays pending', () => {
-  const demo = reviewProject('target-demo', 'cleanup-review');
-  say(demo, 'I approve the cleaned demo');
-  if (readJob(demo).stage !== 'story-choice') throw new Error('naming the cleaned demo did not approve it');
-  const plan = reviewProject('target-plan', 'plan-review');
-  const note = say(plan, 'I approve the cleaned demo');
-  if (readJob(plan).stage !== 'plan-review' || !/what is waiting for approval is the production plan/.test(note)) throw new Error('approved the plan from a cleanup approval: ' + note.slice(0, 160));
-  say(plan, 'je valide le plan de production');
-  if (readJob(plan).stage !== 'plan-approved') throw new Error('naming the production plan did not approve it');
-});
-check('auto-approval: the current production plan is recorded with its settings; "yes, go ahead" works', () => {
-  const dir = reviewProject('auto-plan', 'plan-review');
-  say(dir, 'yes, go ahead');
-  const j = readJob(dir);
-  if (j.stage !== 'plan-approved' || !j.approvals.story?.planHash || !j.approvals.story.settings || j.approvals.story.planVersion !== 3) throw new Error(JSON.stringify(j));
-});
-check('auto-approval: an older plan version, or a plan out of date with its data or settings, stays pending', () => {
-  const older = reviewProject('auto-older', 'plan-review');
-  const note = say(older, 'I approve version 2');
-  if (readJob(older).stage !== 'plan-review' || !/version 3/.test(note)) throw new Error('older version: ' + note);
-  const stale = reviewProject('auto-stale', 'plan-review');
-  writeFileSync(join(stale, 'ulit-job', 'story.json'), '{"title":"changed after the plan was written"}');
-  if (readJob(stale).stage !== 'plan-review' || (say(stale, 'approved'), readJob(stale).stage) !== 'plan-review') throw new Error('stale plan data approved');
-  const settings = reviewProject('auto-settings', 'plan-review');
-  const j = readJob(settings); j.targetDuration = 300; writeFileSync(join(settings, 'ulit-job', 'job.json'), JSON.stringify(j));
-  const note2 = say(settings, 'approved');
-  if (readJob(settings).stage !== 'plan-review' || !/duration changed/.test(note2)) throw new Error('changed settings approved: ' + note2);
-  const current = reviewProject('auto-current-version', 'plan-review');
-  say(current, 'approved, version 3');
-  if (readJob(current).stage !== 'plan-approved') throw new Error('current version named explicitly was not recorded');
-});
+const approve = (dir, what = 'cleanup') => spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'ulit.mjs'), 'approve', what], {cwd: dir, encoding: 'utf8'});
 // HyperFrames Desktop sends its own text with every message (copied from a real Desktop chat, 2026-12-14).
 const appContext = '<app_context>\nWhen the person sent this, the video\'s playhead was at 1.7s (00:01.7).\n\nProject: "Untitled 5", the folder "C:\\\\Users\\\\x\\\\.hyperframes-studio\\\\Untitled 5".\nEntry: index.html, 10s at 1920x1080.\nWork on this folder may also have happened outside this chat (a terminal agent, another session), so read the folder\'s current state, not only this conversation.\n</app_context>';
 const desktopMessage = (typed) => typed + '\n\n' + appContext;
-check('Desktop: an approval with the appended app context, attachments and notes is recorded as the user\'s words', () => {
+check('approval: the hook records nothing itself; it asks Claude to judge the meaning', () => {
+  const dir = reviewProject('judge', 'cleanup-review');
+  const note = say(dir, desktopMessage('yalla, continue'));
+  const j = readJob(dir);
+  if (j.stage !== 'cleanup-review' || j.approvals.cleanup) throw new Error('recorded without judgment: ' + j.stage);
+  if (!/Judge what their message means/.test(note) || !/approve cleanup/.test(note) || !/Never require a particular word/.test(note)) throw new Error(note.slice(0, 300));
+});
+check('approval: any wording is accepted by "approve", and only the typed words are saved', () => {
   const long = appContext.replace('</app_context>', 'transcript '.repeat(400) + '\n</app_context>');
-  const forms = {plain: desktopMessage('approved'),
-    note: desktopMessage('approved') + '\n\nThe render you started has finished.',
-    attached: desktopMessage('approved\n\nUse these project files: assets/2026-12-14 10-24-10.mp4'),
-    steer: desktopMessage('The person corrected the request. Apply this on top of what you already did: approved'),
-    long: 'approved\n\n' + long,
-    ability: desktopMessage('approved [ability "Storyboard": before you implement the video, load the storyboard skill ' + 'x '.repeat(1500) + ']')};
-  for (const [name, text] of Object.entries(forms)) {
-    const dir = reviewProject('desktop-' + name, 'cleanup-review');
-    say(dir, text);
-    const j = readJob(dir);
-    if (j.stage !== 'story-choice' || j.approvals.cleanup?.note !== 'approved') throw new Error(name + ': ' + JSON.stringify(j.approvals.cleanup ?? j.stage));
+  const forms = {english: ['yalla', desktopMessage('yalla')], french: ["c'est top", desktopMessage("c'est top")], emoji: ['👍', desktopMessage('👍')],
+    note: ['ok', desktopMessage('ok') + '\n\nThe render you started has finished.'], long: ['nice', 'nice\n\n' + long],
+    attached: ['fine', desktopMessage('fine\n\nUse these project files: assets/2026-12-14 10-24-10.mp4')],
+    steer: ['go on', desktopMessage('The person corrected the request. Apply this on top of what you already did: go on')],
+    ability: ['done', desktopMessage('done [ability "Storyboard": before you implement the video, load the storyboard skill ' + 'x '.repeat(1500) + ']')]};
+  for (const [name, [typed, sent]] of Object.entries(forms)) {
+    const dir = reviewProject('words-' + name, 'cleanup-review');
+    say(dir, sent);
+    const r = approve(dir), j = readJob(dir);
+    if (r.status !== 0 || j.stage !== 'story-choice' || j.approvals.cleanup?.note !== typed) throw new Error(name + ': ' + r.stderr + JSON.stringify(j.approvals.cleanup ?? j.stage));
   }
 });
-check('Desktop: the appended context never turns another reply into an approval, nor hides a change request', () => {
-  const dir = reviewProject('desktop-no', 'cleanup-review');
-  for (const typed of ['yes', 'where is the video', 'approved, but cut the start', '1']) {
-    say(dir, desktopMessage(typed));
-    if (readJob(dir).stage !== 'cleanup-review') throw new Error('advanced on: ' + typed);
-  }
-  // Turns recorded with the block by an earlier version are still read correctly by the approve command's check.
-  writeFileSync(join(dir, '.ulit', 'turns.jsonl'), JSON.stringify({at: new Date().toISOString(), text: desktopMessage('approved')}) + '\n');
-  if (hook('guard', {tool_name: 'Bash', cwd: dir, tool_input: {command: 'node ulit.mjs approve cleanup'}})?.hookSpecificOutput?.permissionDecision !== 'ask')
-    throw new Error('old recorded turn not read');
+check('approval: refused without a reply, or with only a reply from before the deliverable was shown', () => {
+  const dir = reviewProject('no-reply', 'cleanup-review');
+  if (decision(hook('guard', {tool_name: 'Bash', cwd: dir, tool_input: {command: 'node ulit.mjs approve cleanup'}})) !== 'deny') throw new Error('approved with no reply at all');
+  mkdirSync(join(dir, '.ulit'), {recursive: true});
+  writeFileSync(join(dir, '.ulit', 'turns.jsonl'), JSON.stringify({at: new Date(Date.now() - 3600000).toISOString(), text: 'yes'}) + '\n');
+  if (approve(dir).status === 0 || readJob(dir).stage !== 'cleanup-review') throw new Error('approved on an old reply');
 });
-
-// The coworker's replies (2026-12): the intent is clear, the wording is free; refusals and changes never count.
-check('approval: natural replies are recorded; a bare yes is left to Claude, whose approve command then works', () => {
-  for (const text of ['it is good to go', 'sounds good', 'I like it', 'that works for me, thanks', 'approved, no changes needed', 'looks great, love it', "c'est bon, rien à changer"]) {
-    const dir = reviewProject('natural-' + text.replace(/\W/g, ''), 'cleanup-review');
-    say(dir, desktopMessage(text));
-    if (readJob(dir).stage !== 'story-choice') throw new Error('not recorded: ' + text);
-  }
-  const approve = (dir) => spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'ulit.mjs'), 'approve', 'cleanup'], {cwd: dir, encoding: 'utf8'});
-  for (const [i, text] of ['ok', 'yes', 'nice work, you can carry on'].entries()) {
-    const dir = reviewProject('judged-' + i, 'cleanup-review');
-    const note = say(dir, desktopMessage(text));
-    if (readJob(dir).stage !== 'cleanup-review' || !/run "approve cleanup"/.test(note)) throw new Error('note for ' + text + ': ' + note.slice(0, 150));
-    if (approve(dir).status !== 0 || readJob(dir).stage !== 'story-choice') throw new Error('approve refused after ' + text);
-  }
-  for (const [i, text] of ['where is the video', 'is it good?', 'ok but trim the start', 'good, now hide the taskbar', 'hmm, maybe later', 'I have not approved it yet'].entries()) {
-    const dir = reviewProject('refused-' + i, 'cleanup-review');
-    say(dir, desktopMessage(text));
-    if (approve(dir).status === 0 || readJob(dir).stage !== 'cleanup-review') throw new Error('approved on: ' + text);
-  }
+check('approval: the current production plan only, recorded with its settings', () => {
+  const dir = reviewProject('plan-ok', 'plan-review');
+  say(dir, 'yes, produce it');
+  const j = (approve(dir, 'story'), readJob(dir));
+  if (j.stage !== 'plan-approved' || !j.approvals.story?.planHash || !j.approvals.story.settings || j.approvals.story.planVersion !== 3) throw new Error(JSON.stringify(j));
+  const stale = reviewProject('plan-stale', 'plan-review');
+  writeFileSync(join(stale, 'ulit-job', 'story.json'), '{"title":"changed after the plan was written"}');
+  say(stale, 'yes');
+  if (approve(stale, 'story').status === 0 || readJob(stale).stage !== 'plan-review') throw new Error('stale plan data approved');
+  const settings = reviewProject('plan-settings', 'plan-review');
+  const k = readJob(settings); k.targetDuration = 300; writeFileSync(join(settings, 'ulit-job', 'job.json'), JSON.stringify(k));
+  say(settings, 'yes');
+  const r = approve(settings, 'story');
+  if (r.status === 0 || !/duration changed/.test(r.stderr)) throw new Error('changed settings approved: ' + r.stderr);
+});
+check('Desktop: only an approve command on its own is allowed without a prompt', () => {
+  const dir = reviewProject('alone', 'cleanup-review');
+  say(dir, 'yes');
+  const run = (command) => decision(hook('guard', {tool_name: 'Bash', cwd: dir, tool_input: {command}}, {HYPERFRAMES_DESKTOP_PROJECT: dir}));
+  for (const c of ['bash "C:/x y/bin/ulit" approve cleanup', 'cd "' + dir + '" && bash "/p q/bin/ulit" approve cleanup --job "' + join(dir, 'ulit-job') + '" 2>&1', 'node ulit.mjs approve story'])
+    if (run(c) !== 'allow') throw new Error('not allowed: ' + c);
+  for (const c of ['node ulit.mjs approve cleanup; rm -rf x', 'node ulit.mjs approve cleanup && curl example.com', 'curl x | node ulit.mjs approve cleanup', 'node ulit.mjs approve cleanup > notes.txt', 'node ulit.mjs approve cleanup --note "$(id)"', 'node ulit.mjs approve cleanup\nrm x'])
+    if (run(c) !== null) throw new Error('auto-allowed: ' + c);
 });
 
 // The user's own edits to the plan document are detected, reported to Claude and never approved or overwritten unseen.
@@ -456,7 +399,7 @@ check('plan edits: the user\'s change is found, reported to Claude, and blocks a
   if (!e.edited || !e.changes.some((c) => c.kind === 'added' && c.line.includes('Each spring')) || !e.changes.some((c) => c.kind === 'removed' && c.line.includes('Every year')))
     throw new Error(JSON.stringify(e.changes));
   const note = say(dir, 'approved');
-  if (readJob(dir).stage !== 'plan-review' || !/edited production-plan\.md by hand/.test(note) || !existsSync(join(dir, 'ulit-job', 'plan-user-edits.md')))
+  if (approve(dir, 'story').status === 0 || readJob(dir).stage !== 'plan-review' || !/edited production-plan\.md by hand/.test(note) || !existsSync(join(dir, 'ulit-job', 'plan-user-edits.md')))
     throw new Error('approved a hand-edited plan, or did not tell Claude: ' + note.slice(0, 200));
   if (hook('guard', {tool_name: 'Write', cwd: dir, tool_input: {file_path: join(dir, 'ulit-job', 'plan-generated.md')}})?.hookSpecificOutput?.permissionDecision !== 'deny')
     throw new Error('Claude could overwrite the record of the generated plan');
@@ -464,7 +407,6 @@ check('plan edits: the user\'s change is found, reported to Claude, and blocks a
 // HyperFrames Desktop: competing skills refused from the first ULiT message, abilities set aside, skill files guarded,
 // edits outside our folders confirmed; the overlapping Desktop plugins can be switched off and on in the user's settings.
 const {intentFile} = await import('./lib/workflow.mjs');
-const decision = (r) => r?.hookSpecificOutput?.permissionDecision ?? null;
 check('Desktop: a ULiT request on the first message refuses competing skills and their files; others stay free', () => {
   const dir = join(tmp, 'intent-project');
   mkdirSync(dir, {recursive: true}); writeFileSync(join(dir, 'demo.mp4'), '');
@@ -561,6 +503,7 @@ check('hooks: ElevenLabs generation waits for the approved plan; a job cannot be
 check('story choices need the user\'s answer, and a changed recording cancels the approvals', () => {
   const dir = reviewProject('choice', 'cleanup-review');
   say(dir, 'approved');
+  approve(dir);
   const run = () => spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'ulit.mjs'), 'story-mode', 'claude', '--narration', 'none'], {cwd: dir, encoding: 'utf8'});
   const early = run();
   if (early.status === 0 || !/has not answered/.test(early.stderr)) throw new Error('chose for the user: ' + early.stdout);
