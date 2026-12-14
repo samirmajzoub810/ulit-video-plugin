@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.1 — zooms keep the taskbar out; clearer voice setup
+- **Camera:** fixed bands of the recording (browser tabs and address bar, operating-system taskbar) are detected as
+  persistent edges, and zooms stay between them unless the target is inside a band. Before, a zoom on anything low on the
+  page pulled the taskbar into the frame.
+- **ElevenLabs:** every connector entry is read (a second, unauthenticated entry no longer hides a connected one), and the
+  plugin now gives numbered sign-in steps (claude.ai connector, then `/mcp` in a terminal; Desktop chats cannot sign in).
+  The skill asks for one take per line (the tool's default of two doubles the credits).
+- Self-test: 2 checks (bands and zoom, connection reading).
+
 ## 0.14.0 — kinetic typography and animated text narration
 - **Kinetic typography** in story scenes (`word` elements): one type scale (kicker, hero, title, lead, note), text column
   with `under` stacking, behaviours that act out meaning (rise, draw, assemble, stretch, multiply, squeeze, drop, sag,

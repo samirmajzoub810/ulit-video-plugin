@@ -69,11 +69,11 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
      the opening's key words kinetic typography (ulit-story-concept, "Kinetic typography"). Lines are read, not heard:
      keep them short (reading time is the pacing).
    - Captions only: narration lines appear as on-screen captions; no voice service is involved.
-   - Voice: only now check ElevenLabs with `voice-status`. If not connected, explain that a voice needs an ElevenLabs
-     account and offer to connect it (with their OK: `claude mcp add --scope user --transport http elevenlabs
-     https://api.elevenlabs.io/v1/mcp`, then they type `/mcp` and sign in). Never block: continue with the plan
-     meanwhile; `narration none` switches to captions. Never ask for an API key in the chat. No audio is generated
-     before the plan is approved.
+   - Voice: only now check ElevenLabs with `voice-status`. If not connected, give the user the numbered steps it prints,
+     in plain words (connector added in claude.ai, then a one-time sign-in with `/mcp` in a Claude Code terminal; the
+     HyperFrames Desktop chat cannot do the sign-in). Never block: continue with the plan meanwhile; `narration text`
+     (animated text) or `narration none` (captions) need no account. Never ask for an API key in the chat. No audio is
+     generated before the plan is approved.
    Phase 2 fits the demo to the duration in the plan: waiting faster first, then long waits shortened, then clicks and
    typing slightly faster. It never removes a step or speeds one past its narration. If the target is too short, the
    plan says so and lists the options; the user chooses. Never drop steps or chapters yourself to reach a time.
@@ -107,7 +107,8 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
 ## 3. Produce
 
 10. Narration (only if `narration elevenlabs`): `voice-lines` lists every line with its target MP3 file. With the
-    ElevenLabs connection, generate each line with its text-to-speech tool (story's voice and model; previous/next line
+    ElevenLabs connection, generate each line with its text-to-speech tool, asking for ONE take (generations_count 1, the default
+    of 2 doubles the credits) (story's voice and model; previous/next line
     if accepted) and save it exactly at the file shown under `ulit-job/` (download a link, decode base64). Repeat until
     nothing is left. With an API key, `produce` generates missing lines itself.
 11. `produce` builds the editable HyperFrames project (`ulit-job/project`) and renders `ulit-job/final.mp4`

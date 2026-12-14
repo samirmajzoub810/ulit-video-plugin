@@ -10,6 +10,19 @@ export const DEFAULT_VOICE = 'onwK4e9ZLuTAKqWW03F9';   // "Daniel" (premade, Bri
 export const DEFAULT_MODEL = 'eleven_multilingual_v2';  // natural, English and French
 const configFile = join(dataDir, 'config.json');
 
+// State of the ElevenLabs connection from "claude mcp list" output. There can be several entries (the claude.ai
+// connector, its marketplace copy, a manually added server): one connected entry is enough.
+export function connectorState(listOutput) {
+  const lines = String(listOutput ?? '').split('\n').filter((l) => /elevenlabs/i.test(l));
+  if (!lines.length) return 'missing';
+  return lines.some((l) => /✓|✔|connected/i.test(l) && !/needs auth|failed|✗|✘|fetch failed/i.test(l)) ? 'connected' : 'signin';
+}
+export const CONNECT_STEPS = [
+  '1. In claude.ai, open Settings → Connectors and add ElevenLabs, using the same Claude account as Claude Code.',
+  '2. Open Claude Code in a terminal (not the HyperFrames Desktop chat, which cannot sign in), type /mcp,',
+  '   choose "claude.ai ElevenLabs" → Authenticate, and approve all the permissions in the browser.',
+  '3. Come back and say "check the voice again". If two ElevenLabs entries show, one connected entry is enough.'].join('\n');
+
 export function apiKey() {
   if (process.env.ELEVENLABS_API_KEY) return process.env.ELEVENLABS_API_KEY.trim();
   if (existsSync(configFile)) return JSON.parse(readFileSync(configFile, 'utf8')).elevenlabsApiKey ?? null;

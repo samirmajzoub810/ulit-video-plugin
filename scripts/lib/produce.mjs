@@ -13,6 +13,7 @@ import { speechAround } from './actions.mjs';
 import { loadWords } from './analyze.mjs';
 import { fitTimeline, toSource, toTimeline } from './fit.mjs';
 import { renderTimeline } from './clean.mjs';
+import { videoInsets } from './insets.mjs';
 
 const WORDS_PER_SECOND = 2.6;
 const estimate = (text) => text.trim().split(/\s+/).length / WORDS_PER_SECOND + .3;
@@ -196,7 +197,8 @@ export function buildPlan(job, draftIn, cleanup, {video} = {}) {
     if (change) st.ringUntil = change.at;
     focusSteps.push({...f, at: f.at});
   }
-  const {keys, shots} = directSteps(focusSteps, cleanup.actions, {duration: info.duration, maxScale: maxScaleFor(info.width)});
+  const insets = videoInsets(join(job.dir, 'cleaned.mp4'), media.duration);
+  const {keys, shots} = directSteps(focusSteps, cleanup.actions, {duration: info.duration, maxScale: maxScaleFor(info.width), insets});
   for (const s of plan.segments) if (!s.camera) s.camera = segmentKeys(keys, s);
   return {plan, keys, shots, info, focus};
 }

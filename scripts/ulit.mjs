@@ -331,18 +331,17 @@ switch (command) {
     // Is Claude Code connected to ElevenLabs (hosted MCP), or is an API key set? Never blocks the captions-only path.
     let mcp = 'not found';
     const r = spawnSync('claude mcp list', {encoding: 'utf8', timeout: 60000, shell: true});
-    const line = (r.stdout ?? '').split('\n').find((l) => /elevenlabs/i.test(l));
-    if (line) mcp = /✓|connected/i.test(line) && !/needs auth|failed|✗/i.test(line) ? 'connected' : 'added, not signed in';
+    const {apiKey, connectorState, CONNECT_STEPS} = await import('./lib/voice.mjs');
+    const state = connectorState(r.stdout);
+    if (state !== 'missing') mcp = state === 'connected' ? 'connected' : 'added, not signed in';
     else if (r.status !== 0) mcp = 'unknown (could not run "claude mcp list")';
-    const {apiKey} = await import('./lib/voice.mjs');
     const key = apiKey() ? 'set' : 'not set';
     console.log(`ElevenLabs in Claude Code (MCP): ${mcp}\nElevenLabs API key: ${key}`);
     if (mcp === 'connected') console.log('\nReady: narrate with the ElevenLabs tools (after story approval: voice-lines).');
     else if (key === 'set') console.log('\nReady: the plugin will generate the narration with the API key at produce.');
-    else console.log(`\nNot connected. A voice needs an ElevenLabs account. To connect Claude Code (no API key):
-  1. claude mcp add --scope user --transport http elevenlabs https://api.elevenlabs.io/v1/mcp
-  2. In Claude Code, type /mcp, choose elevenlabs and sign in with the ElevenLabs account.
-Until then the video can be made with captions only: ulit.mjs narration none`);
+    else console.log(`\nNot connected. A voice needs an ElevenLabs account. Tell the user these steps:\n${CONNECT_STEPS}
+(No ElevenLabs entry at all after step 1: claude mcp add --scope user --transport http elevenlabs https://api.elevenlabs.io/v1/mcp)
+No voice needed meanwhile: "narration text" (animated text) or "narration none" (captions).`);
     break;
   }
   case 'voice-lines': {

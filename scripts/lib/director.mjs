@@ -94,14 +94,16 @@ export function segmentKeys(keys, segment) {
 
 // v3: the camera follows the explained steps only. A step with emphasis "zoom" gets one push-in on its verified element;
 // "ring" and "none" keep the camera wide and still. Typing holds until the typing in that field ends.
-export function directSteps(focusSteps, actions, {duration, maxScale = 2.2, minHold = 1.6} = {}) {
+export function directSteps(focusSteps, actions, {duration, maxScale = 2.2, minHold = 1.6, insets = {top: 0, bottom: 1}} = {}) {
   const overlap = (a, b) => !(a.x1 < b.x0 || b.x1 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0);
   const shots = [];
   for (const f of focusSteps.filter((s) => s.emphasis === 'zoom' && s.box).sort((a, b) => a.at - b.at)) {
     const b = f.box, bw = b.x1 - b.x0, bh = b.y1 - b.y0;
     const scale = clamp(Math.min(.45 / bw, .4 / bh), 1.35, maxScale);
     const half = .5 / scale;
-    const pose = {x: +clamp((b.x0 + b.x1) / 2, half, 1 - half).toFixed(4), y: +clamp((b.y0 + b.y1) / 2, half, 1 - half).toFixed(4), scale: +scale.toFixed(3)};
+    // The frame stays inside the page: never pull the taskbar or the browser bar into a zoom (unless the target is there).
+    const cy = (b.y0 + b.y1) / 2, {top, bottom} = insets, inPage = cy >= top && cy <= bottom && bottom - top >= 2 * half;
+    const pose = {x: +clamp((b.x0 + b.x1) / 2, half, 1 - half).toFixed(4), y: +clamp(cy, inPage ? top + half : half, inPage ? bottom - half : 1 - half).toFixed(4), scale: +scale.toFixed(3)};
     const typing = actions.filter((a) => a.kind === 'typing' && a.at >= f.at - 1 && a.at <= f.at + 10 && overlap(a.box, b));
     const end = typing.length ? Math.max(...typing.map((a) => a.end)) + 1.2 : f.at + 2.4;
     const shot = {pose, start: Math.max(0, f.at - .75), arrive: Math.max(.3, f.at - .1), until: Math.min(duration - .2, Math.max(end, f.at + minHold)), kind: f.kind, at: f.at, n: f.n};

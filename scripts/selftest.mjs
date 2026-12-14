@@ -191,6 +191,32 @@ check('text narration: kinetic captions rise word by word; key words carry the m
     throw new Error('kinetic captions missing');
 });
 
+// Fixed bands (browser bar, taskbar) are found, and zooms stay between them unless the target is inside one.
+const {contentInsets} = await import('./lib/insets.mjs');
+const {connectorState} = await import('./lib/voice.mjs');
+check('camera: fixed top and bottom bands are detected and kept out of zooms', () => {
+  const W = 100, H = 100;
+  const frames = [0, 1, 2, 3, 4].map((n) => Uint8Array.from({length: W * H}, (_, i) => {
+    const x = i % W, y = Math.floor(i / W);
+    if (y < 14) return 60;                                  // browser bar
+    if (y >= 94) return 30;                                 // taskbar
+    return 150 + n * 20 + (x % 7);                           // the page, changing
+  }));
+  const insets = contentInsets(frames, W, H);
+  if (insets.top !== .14 || insets.bottom !== .94) throw new Error(JSON.stringify(insets));
+  const step = (y0) => [{at: 5, n: 1, label: 'x', emphasis: 'zoom', box: {x0: .66, x1: .68, y0, y1: y0 + .04}}];
+  const low = directSteps(step(.73), [], {duration: 20, maxScale: 2.2, insets}).shots[0].pose;
+  if (low.y + .5 / low.scale > insets.bottom + 1e-3) throw new Error('taskbar in the zoom: ' + JSON.stringify(low));
+  const taskbar = directSteps(step(.95), [], {duration: 20, maxScale: 2.2, insets}).shots[0].pose;
+  if (taskbar.y + .5 / taskbar.scale < .99) throw new Error('a target in the taskbar must still be framed');
+});
+check('voice: one connected ElevenLabs entry is enough; several entries are all read', () => {
+  const two = 'claude.ai ElevenLabs: https://x/mcp - ! Needs authentication\nclaude.ai ElevenLabs (2): https://x/m - ✔ Connected\n';
+  const got = [connectorState(two), connectorState('claude.ai ElevenLabs: https://x - ! Needs authentication'), connectorState('claude.ai Gmail: - ✔ Connected'),
+    connectorState('elevenlabs: https://x - ! Connected · tools fetch failed')];
+  if (got.join() !== 'connected,signin,missing,signin') throw new Error(got.join());
+});
+
 // Workflow hooks: approvals need the user's own words after the deliverable was presented; job state is protected.
 const {looksLikeApproval} = await import('./lib/workflow.mjs');
 check('approval reading: clear replies yes, feedback and instructions no', () => {

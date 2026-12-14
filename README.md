@@ -82,14 +82,14 @@ folder to remove it).
 
 ### 5. Optional: voice narration
 
-Connect Claude Code to your ElevenLabs account once (official hosted connector, sign-in, no API key):
+A spoken voice uses your own ElevenLabs account. Without it, choose **animated text** or captions: nothing to set up.
 
-```text
-claude mcp add --scope user --transport http elevenlabs https://api.elevenlabs.io/v1/mcp
-```
+1. In claude.ai, open **Settings → Connectors** and add **ElevenLabs**, with the same Claude account as Claude Code.
+2. Open Claude Code in a **terminal** (the HyperFrames Desktop chat cannot sign in), type `/mcp`, choose
+   **claude.ai ElevenLabs** → **Authenticate**, and approve all the permissions in the browser.
+3. Back in your project, ask Claude to check the voice. If two ElevenLabs entries show, one connected entry is enough.
 
-Then in Claude Code type `/mcp`, choose **elevenlabs** and sign in. A 5-minute video uses about 2,500–3,500 characters of
-your ElevenLabs plan.
+A 5-minute video uses about 2,500–3,500 characters of your ElevenLabs plan.
 
 ---
 
@@ -187,7 +187,7 @@ Update the plugin later with `claude plugin marketplace update ulit`, then `clau
 
 ```text
 git clone https://github.com/samirmajzoub810/ulit-video-plugin.git && cd ulit-video-plugin
-bash bin/ulit selftest     # 38 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
+bash bin/ulit selftest     # 40 checks: engine, element finder, camera, builder, captions, ElevenLabs mock, hooks
 bash bin/ulit setup        # tool check
 bash bin/ulit help         # workflow commands
 claude --plugin-dir .      # try local changes without installing
