@@ -7,7 +7,7 @@
       {"hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/ulit-node\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/prompt.mjs\"", "timeout": 20}]}
     ],
     "PreToolUse": [
-      {"matcher": "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|Skill|Read",
+      {"matcher": "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|Skill|Read|mcp__.*[Ee]leven[Ll]abs.*",
        "hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/ulit-node\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/guard.mjs\"", "timeout": 20}]}
     ],
     "Stop": [

@@ -98,7 +98,7 @@ export function planCleanup(analysis, options = {}, fine = []) {
     actionsPerMinute: +(events.filter((e) => keep.some(([a, b]) => e.at >= a && e.at <= b)).length / Math.max(1, at / 60)).toFixed(1),
   };
   return {focus, spans, removed: cut, diagnosis, duration: +at.toFixed(2), rawDuration: +at.toFixed(2), sourceDuration: duration,
-    region: analysis.region, actions, actionsKept: events.length, options: {pace: options.pace, restore: options.restore ?? [], remove: options.remove ?? []}};
+    region: analysis.region, actions, actionsKept: events.length, options: {pace: options.pace, restore: options.restore ?? [], remove: options.remove ?? [], ...(options.hideBars ? {hideBars: true} : {})}};
 }
 
 // Renders the demo of a timeline (cleanup or fitted): each span is cut with a fast seek, cropped, retimed, then joined.

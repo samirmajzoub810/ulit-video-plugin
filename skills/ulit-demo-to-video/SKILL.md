@@ -46,7 +46,8 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
    outside the workflow; every action stays at real speed and the length follows from the content (a clean 10-minute
    recording stays 10 minutes; one with 3 minutes of real action becomes about 3). There is no target duration here.
    Check `cleaned-sheet.png` for anything off-topic (other windows, a detour the presenter apologised for) and fix with
-   `adjust`.
+   `adjust`. If browser tabs, the address bar or the taskbar are visible, mention it and offer to hide them
+   (`adjust --hide-bars`; `--show-bars` brings them back).
 4. **Stop 1:** present `ulit-job/cleaned.mp4` with the diagnosis from `cleanup.md` in plain words ("your recording was
    already clean: nothing was cut", or "I removed 4 waits (38 s) and the contact page"): length (from → to), what it
    shows, what was removed and why. Ask them to watch it
@@ -87,6 +88,9 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
    (context → problem → stakes → solution → bridge, each with `role`), 2–5 `chapters`, one `step` (label ≤ 8 words,
    `why`, narration line) per action the viewer must understand, the ending. Anchor chapters and steps with `source` =
    the Original time from `actions.md`. Voice (if narrated): `voice` = ElevenLabs voice name or id (default "Daniel").
+   `sensitive`: look through `cleaned-sheet.png` for what viewers should perhaps not see (internal prices, client or
+   colleague names, project notes, e-mails, inbox, personal data) and list each in one sentence, or `[]`. The plan shows
+   the list; tell the user about it at stop 3.
 7. **Check every element:** `focus` draws `ulit-job/focus-N.png` (lime box = element, red dot = point, 10 % grid). Look
    at each; correct wrong ones with `focus --set 5=0.30,0.24` (`zoom` only for typing or unreadable text, `ring` for a
    visible control, `none` if not visible), re-check, then `focus --verify all`. Never verify without looking.

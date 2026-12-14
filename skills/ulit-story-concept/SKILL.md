@@ -51,6 +51,8 @@ Facts live on cards, chips, icons and counters; **emphasis** lives in one or two
 - **Narration "text" (no voice):** the narration is read. Every line gets `voice.emphasis` (the 1–2 words that carry it)
   and `voice.mood` (`tension` for problem/stakes, `relief` for the solution and results, `neutral` otherwise); lines
   of 6–12 words; the opening's hero words repeat the line's key word so eye and caption agree.
+- **Narrate only what has time to be read or said:** when several actions follow each other within a few seconds, give one
+  of them the line and leave the others with their label only; `qa` refuses lines that would fall behind the picture.
 
 ## 2. The demo: chapters and explanations
 
@@ -80,7 +82,7 @@ way, never the product.
 
 ## 5. Encode
 
-Write `story.json`: `title`, `scenario` (one sentence: the story in plain words), `concept` (2–3 sentences: the
+Write `story.json`: `sensitive` (list of what is visible that viewers should perhaps not see; `[]` if nothing), `title`, `scenario` (one sentence: the story in plain words), `concept` (2–3 sentences: the
 storytelling idea and why it fits this audience), `audience`, `voice`, `story` (beats with `role`,
 `voice.text`, actions on the scene vocabulary, `handoff`), `chapters`, `steps`, `outro`. Then `focus` (verify elements), `qa` (fix everything it reports) and `plan`, which writes the production plan document
 `storytelling/production-plan.md` for the user. If the user wrote `storytelling/my-story.md`, keep their words and

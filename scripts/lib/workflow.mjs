@@ -1,6 +1,6 @@
 // Shared workflow rules: stages, where things live in the user's project, and evidence of the user's approval.
 // Used by ulit.mjs and by the plugin hooks (scripts/hooks/*), so both apply exactly the same rules.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -233,6 +233,13 @@ export function approvalTarget(text) {
 // hooksActive: called from a hook (the hooks are certainly running), so a missing evidence file means "no answer yet".
 export const hashText = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 export const hashFile = (file) => createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 16);
+// Identity of a recording without reading gigabytes: its size, first megabyte and last megabyte.
+export function fingerprint(file) {
+  const size = statSync(file).size, chunk = Math.min(size, 1 << 20), buf = Buffer.alloc(chunk), h = createHash('sha256').update(String(size));
+  const fd = openSync(file, 'r');
+  try { for (const at of [0, size - chunk]) { readSync(fd, buf, 0, chunk, at); h.update(buf); } } finally { closeSync(fd); }
+  return h.digest('hex').slice(0, 16);
+}
 
 // --- Approvals: one rule set for the message hook (automatic) and the approve command (fallback) ----------------------
 // What a production plan was generated from: the plan data and the production settings that change the film.

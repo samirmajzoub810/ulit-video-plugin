@@ -7,7 +7,8 @@
 //  - While a job is in progress, edits to other files of the project (outside ulit-job/ and storytelling/) need the
 //    user's confirmation: Desktop workflows must not change the project as a side effect.
 //  - The job state, the evidence file and the generated production plan cannot be edited by hand.
-//  - build.mjs / render.mjs are not run directly on a job: production goes through "ulit.mjs produce".
+//  - build.mjs / render.mjs / "hyperframes render" are not run directly on a job: production goes through "ulit.mjs produce".
+//  - ElevenLabs generation tools wait for an approved production plan while a job is in progress.
 import { basename, dirname, join, resolve, relative, isAbsolute } from 'node:path';
 import { existsSync } from 'node:fs';
 import { input, out, safe, jobForCommand, jobsIn } from './common.mjs';
@@ -35,6 +36,13 @@ safe(async () => {
     if (job) return `A ULiT tutorial video is in progress in this project (stage "${job.stage}")`;
     return ulitIntent(cwd) ? 'The user asked for a ULiT tutorial from their recording in this project' : null;
   };
+  // ElevenLabs credits are spent only after the user approved the production plan of the video in progress.
+  if (/^mcp__.*eleven.*(generate|text_to_speech|speech_to_speech|run_flow|compose|sound_effect)/i.test(tool)) {
+    const job = activeJobs(jobsIn(cwd))[0];
+    if (job && job.stage !== 'plan-approved') return decide('deny', `A ULiT video is in progress here (stage "${job.stage}") and its production plan is not approved: ` +
+      'no audio or other ElevenLabs generation yet, it would spend the user\'s credits. Present the plan and wait for approval.');
+    return;
+  }
   const refuse = (busy, name) => decide('deny', `${busy}. Do it with the skill ulit-tutorial:ulit-demo-to-video, not ${name}. ` +
     'If the user asks for a different kind of video, ask them; for a job in progress suggest another project folder, ' +
     'otherwise run "bash \${CLAUDE_PLUGIN_ROOT}/bin/ulit release" after they confirm.');
@@ -73,6 +81,11 @@ safe(async () => {
   if (!['Bash', 'PowerShell'].includes(tool)) return;
   const cmd = String(ti.command ?? '');
   if (writesJobState(cmd)) return decide('deny', 'The video job state and the approval evidence are managed by ulit.mjs; do not change them by hand.');
+  // Exporting a job's project with the HyperFrames CLI would skip both approvals.
+  const onJob = () => /ulit-job/.test(cmd + ' ' + cwd) || jobsIn(cwd).some((j) => cmd.includes(basename(j.dir))) ||
+    [resolve(cwd), dirname(resolve(cwd))].some((d) => existsSync(join(d, 'job.json')) && existsSync(join(d, 'cleanup.json'))); // inside a job folder
+  if (/hyperframes(\.(mjs|js|cmd))?["']?\s+render\b/i.test(cmd) && onJob())
+    return decide('deny', 'Videos of a job are produced with "ulit.mjs produce" (it checks both approvals), not with "hyperframes render" on its project.');
   if (/\b(build|render)\.mjs\b/.test(cmd) && !/\bulit(\.mjs)?\b/.test(cmd.replace(/ulit-node/g, '')) && /ulit-job|[\\/]project\b/.test(cmd))
     return decide('deny', 'Videos of a job are produced with "ulit.mjs produce" (it checks both approvals), not with build.mjs/render.mjs directly.');
   if (/(\bulit\.mjs\b|[\\/]bin[\\/]ulit\b)/.test(cmd) && /\bapprove\b/.test(cmd)) {

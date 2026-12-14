@@ -71,6 +71,15 @@ function wordHeight(el) {
   const lines = el.width ? Math.max(1, Math.ceil(String(el.text).length * size * .5 / el.width)) : 1;
   return size * lh * lines;
 }
+// The room an element takes (centre x/y, or left edge for left-aligned words), with a small margin.
+const MAX_COPIES = 8;
+function boxOf(el) {
+  const word = el.type === 'word', size = word ? wordSize(el) : 0;
+  const w = word ? Math.min(el.width ?? Infinity, String(el.text).length * size * .56) : num(el.width, 420);
+  const h = word ? wordHeight(el) : num(el.height, 160);
+  const x0 = num(el.x, 960) - (word && el.align === 'left' ? 0 : w / 2), y = num(el.y, 540);
+  return {x0: x0 - 16, x1: x0 + w + 16, y0: y - h / 2 - 10, y1: y + h / 2 + 10};
+}
 function wordHtml(el) {
   const letters = [...String(el.text ?? '')];
   if (!letters.length) fail('A word needs text');
@@ -232,15 +241,19 @@ export function compileScene(scene, {id, start, assetName}) {
       el._stretch = {letter, count: num(a.count, 4)};
     }
     if (a.style === 'multiply') {
-      // Copies spread over an area (default: the safe area), never on top of the original word.
-      const rand = seeded(el.id + 'copies'), n = num(a.count, 12), size = wordSize(el);
+      // A few small copies spread over an area (default: the safe area). Never on top of each other, of the original or
+      // of what the same beat shows: fewer copies rather than a pile.
+      const rand = seeded(el.id + 'copies'), n = Math.min(MAX_COPIES, num(a.count, 6)), size = wordSize(el);
+      const scale = Math.min(.5, num(a.scale, .4));
       const area = {x0: 180, y0: 120, x1: 1740, y1: 940, ...(a.area ?? {})};
-      const cx = num(el.x, 960) + (el.align === 'left' ? size * el.text.length * .27 : 0);
+      const taken = [el, ...(beat.actions ?? []).map((b) => authored.find((e) => e.id === b.target)).filter((e) => e && e !== el)].map(boxOf);
       for (let k = 0, tries = 0; k < n && tries < 600; tries++) {
-        const x = area.x0 + rand() * (area.x1 - area.x0), y = area.y0 + rand() * (area.y1 - area.y0);
-        if (Math.abs(x - cx) < size * el.text.length * .38 && Math.abs(y - num(el.y, 540)) < size * .9) continue;
-        extra.push({id: el.id + '-copy' + k, type: 'word', text: el.text, tone: el.tone, size: Math.round(size * num(a.scale, .45) * (.75 + rand() * .6)), jitter: 0,
-          x: Math.round(x), y: Math.round(y), rotate: Math.round((rand() - .5) * 30), layer: el.layer, _copyOf: el.id});
+        const copy = {type: 'word', text: el.text, size: Math.round(size * scale * (.8 + rand() * .4)),
+          x: Math.round(area.x0 + rand() * (area.x1 - area.x0)), y: Math.round(area.y0 + rand() * (area.y1 - area.y0))};
+        const box = boxOf(copy);
+        if (box.x0 < 40 || box.x1 > 1880 || taken.some((t) => box.x0 < t.x1 && box.x1 > t.x0 && box.y0 < t.y1 && box.y1 > t.y0)) continue;
+        taken.push(box);
+        extra.push({...copy, id: el.id + '-copy' + k, tone: el.tone, jitter: 0, rotate: Math.round((rand() - .5) * 16), layer: el.layer, _copyOf: el.id});
         k++;
       }
     }
@@ -474,9 +487,9 @@ export function compileScene(scene, {id, start, assetName}) {
           };
           const rest = (l) => L.rest[l.i];
           const style = action.style;
+          show(); // every behaviour is something the viewer must see
           if (style === 'draw') {
             // Written letter by letter, each landing with a small overshoot.
-            show();
             const step = num(action.dur, .08 * letters.length) / letters.length;
             for (const [k, l] of letters.entries()) {
               const r = rest(l);
@@ -485,7 +498,6 @@ export function compileScene(scene, {id, start, assetName}) {
             }
           } else if (style === 'rise') {
             // The calm default: word by word, letters rise into place from under a soft mask of opacity.
-            show();
             const stagger = num(action.stagger, .07);
             for (const l of letters) {
               const r = rest(l);
@@ -494,7 +506,6 @@ export function compileScene(scene, {id, start, assetName}) {
             }
           } else if (style === 'assemble') {
             // Scattered letters fly together into the word.
-            show();
             for (const [k, l] of letters.entries()) {
               const r = rest(l);
               go(l, {x: (rand() - .5) * 1400, y: (rand() - .5) * 700, rotation: (rand() - .5) * 360, scale: .6 + rand(), opacity: 0}, at, .01, 'none');
@@ -562,9 +573,14 @@ export function compileScene(scene, {id, start, assetName}) {
         default:
           fail(id + '/' + beatId + ': unknown action "' + action.do + '"');
       }
+      if (el && s.opacity > 0) el._shown = true;
     }
     cursor += length;
   }
+  // Everything the scene declares must be seen: a word or card that never appears is a hole in the story.
+  const hidden = authored.filter((e) => !e.visible && !elements.get(e.id)._shown);
+  if (hidden.length) fail(id + ': never appears on screen: ' + hidden.map((e) => '"' + e.id + '"' + (e.text || e.title ? ' (' + (e.text ?? e.title) + ')' : '')).join(', ') +
+    '. Give each an "enter" (or an "act" for a word), or remove it.');
   const lengthFrames = Math.round(cursor * FPS) - start;
   const html = '<section class="clip scene" id="' + id + '" data-start="' + (start / FPS).toFixed(6) + '" data-duration="' + (lengthFrames / FPS).toFixed(6) +
     '" data-track-index="0"><div class="world" id="' + id + '-world">' + worldHtml.join('') + '</div>' +

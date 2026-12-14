@@ -146,7 +146,13 @@ ${draft.concept ? `**Storytelling concept:** ${draft.concept}\n\n` : ''}${draft.
 **Narration:** ${narrated ? `voice (ElevenLabs "${draft.voice ?? 'Daniel'}"), about ${allLines.join(' ').length} characters` : job.narration === 'text' ? 'animated text (no voice): every line below appears as a kinetic caption; the key words in its "emphasis" carry its mood (tension, relief, neutral), and the opening shows its key words as animated typography' : 'captions only (no voice); every line below appears as an on-screen caption'}.
 **Format:** 1920×1080, 30 fps, light ULiT / négoptim style.
 
-${durationSection(fitted, draft, cleanup)}## 2. Opening: business context, problem, solution
+${(draft.sensitive ?? []).length ? `**Check before sharing: visible in the recording and in the video**
+
+${draft.sensitive.map((s) => '- ' + s).join('\n')}
+
+Approving this plan accepts that these stay visible. To remove them, say so.
+
+` : '**Check before sharing:** nothing sensitive was spotted on screen.\n\n'}${durationSection(fitted, draft, cleanup)}## 2. Opening: business context, problem, solution
 
 ${sceneSection(draft.story, {withRoles: true})}
 

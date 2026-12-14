@@ -16,7 +16,8 @@ import { clock, parseRange } from './lib/vision.mjs';
 import { tools, probe, ffmpeg } from './lib/tools.mjs';
 import { contactSheet, evenly } from './lib/sheet.mjs';
 import { actionTimeline } from './lib/actions.mjs';
-import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits, intentFile } from './lib/workflow.mjs';
+import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits, intentFile, fingerprint, turnsSince, projectDir } from './lib/workflow.mjs';
+import { videoInsets } from './lib/insets.mjs';
 import { writePlan, USER_TEMPLATE } from './lib/plan.mjs';
 
 // The command is the first word that is not an option or an option's value (options may come first).
@@ -78,6 +79,8 @@ function setDuration(job, value) {
   console.log('Film duration: ' + (target ? 'about ' + clock(target) + ' (the demo is fitted to it in the production plan)' : 'natural (the length of the content)'));
 }
 function gate(job, name, file) {
+  if (job.sourceId && (!existsSync(job.source) || fingerprint(job.source) !== job.sourceId))
+    fail('The recording changed (or moved) since this video was started, so the approvals no longer describe it. Start again: start "<video>" --new');
   const approval = job.approvals?.[name];
   if (!approval) fail(`The ${name === 'cleanup' ? 'cleaned demo' : 'story'} has not been approved by the user yet. Show it to them and run "approve ${name}" only after they agree.`);
   if (!existsSync(file) || approval.hash !== hashFile(file)) fail(`${basename(file)} changed after the user approved it. Show the new version and get approval again.`);
@@ -121,7 +124,7 @@ switch (command) {
     }
     mkdirSync(jobDir, {recursive: true});
     // Voice or captions is a storytelling choice, asked at stop 2 (story-mode --narration), not here: cleanup uses neither.
-    save({source, ...(original ? {original} : {}), created: new Date().toISOString(), approvals: {}, dir: jobDir}, 'started');
+    save({source, sourceId: fingerprint(source), ...(original ? {original} : {}), created: new Date().toISOString(), approvals: {}, dir: jobDir}, 'started');
     releaseIntent(); // the job itself now marks the project as ULiT work
     console.log(`Video: ${clock(original ? original.to - original.from : info.duration)} at ${info.width}×${info.height}. Job folder: ${jobDir}`);
     break;
@@ -141,6 +144,10 @@ switch (command) {
   case 'analyze': {
     const job = load();
     await analyze(job, {transcript: !has('no-transcript')});
+    // A new analysis means a new cleanup: earlier approvals no longer describe what would be produced.
+    if (job.approvals.cleanup || job.approvals.story) console.log('The earlier approvals are cancelled: show the new cleaned demo again.');
+    job.approvals = {};
+    job.sourceId = fingerprint(job.source);
     save(job, 'analyzed');
     break;
   }
@@ -153,16 +160,27 @@ switch (command) {
     if (flags('focus').length) options.focus = flags('focus').map(parseRange);
     options.restore = [...(options.restore ?? []), ...flags('restore').map(parseRange)];
     options.remove = [...(options.remove ?? []), ...flags('remove').map(parseRange)];
+    // Browser tabs, address bar and taskbar: kept unless the user asks to hide them.
+    if (has('hide-bars')) options.hideBars = true;
+    if (has('show-bars')) delete options.hideBars;
+    let region = analysis.region;
+    if (options.hideBars) {
+      const {x, y, w, h} = region;
+      const bars = videoInsets(job.source, analysis.probe.duration, {crop: region});
+      const top = 2 * Math.round(bars.top * h / 2), bottom = 2 * Math.round(bars.bottom * h / 2);
+      region = {x, y: y + top, w, h: bottom - top};
+      console.log(top || bottom < h ? `Hiding the bars: ${top} px at the top, ${h - bottom} px at the bottom.` : 'No fixed bars were found to hide.');
+    }
     const focus = options.focus?.length ? options.focus : analysis.productSpans;
     const fineFile = join(job.dir, 'fine-actions.json');
-    const key = JSON.stringify(focus);
+    const key = JSON.stringify(options.hideBars ? [focus, region] : focus);
     let fine = existsSync(fineFile) ? JSON.parse(readFileSync(fineFile, 'utf8')) : null;
     if (!fine || fine.key !== key) {
       console.log('Reading the actions in detail (typing, clicks, dialogs)...');
-      fine = {key, events: await actionTimeline(job.source, {ranges: focus, crop: analysis.region})};
+      fine = {key, events: await actionTimeline(job.source, {ranges: focus, crop: region})};
       writeFileSync(fineFile, JSON.stringify(fine));
     }
-    const cleanup = renderCleanup(job, planCleanup(analysis, options, fine.events));
+    const cleanup = renderCleanup(job, planCleanup({...analysis, region}, options, fine.events));
     delete job.approvals.cleanup; delete job.approvals.story;
     const d = cleanup.diagnosis;
     console.log(`Cleaned demo: ${clock(cleanup.sourceDuration)} → ${clock(cleanup.duration)} (${cleanup.spans.length} part(s), all at real speed). ` +
@@ -197,6 +215,11 @@ switch (command) {
     gate(job, 'cleanup', join(job.dir, 'cleanup.json'));
     const mode = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
     if (!['claude', 'user'].includes(mode)) fail('Use: story-mode claude | story-mode user');
+    // The three choices are the user's: they must have answered after the question could be asked.
+    const replies = turnsSince(projectDir(job.dir), job.stageAt);
+    if (job.stage === 'story-choice' && replies && !replies.length)
+      fail('The user has not answered yet. Ask who writes the storytelling, how the narration should come across and how long the film should be, then wait.');
+    if (replies?.length) job.storyChoiceReply = replies.map((t) => t.text).join(' / ').slice(0, 300);
     job.storyMode = mode;
     setNarration(job, flag('narration'));
     setDuration(job, flag('duration'));
@@ -372,6 +395,7 @@ No voice needed meanwhile: "narration text" (animated text) or "narration none" 
   voice-lines                    the narration lines to generate with ElevenLabs (after story approval)
   analyze [--no-transcript]      find the product area, actions and topics (any length)
   clean [--focus 30:10-43:40]    phase 1: cleaned.mp4 at real speed; only pauses, blank screens and off-workflow parts go
+        [--hide-bars|--show-bars]  crop browser tabs, address bar and taskbar (only if the user asks)
   adjust --restore a-b --remove a-b             apply the user's cleanup feedback
   approve cleanup|story          record the user's approval (refused unless the user approved in their own words after it was presented)
   actions                        list the important actions of the cleaned demo (for step labels)

@@ -171,7 +171,7 @@ check('kinetic words: stacking, every behaviour and letter exits compile', () =>
   const words = [{id: 'k', type: 'word', role: 'kicker', text: 'The problem', x: 180, y: 360, align: 'left'},
     {id: 'h', type: 'word', role: 'hero', text: 'long PDFs', under: 'k'}, {id: 'l', type: 'word', role: 'lead', text: 'in every format', under: 'h', width: 700}];
   const acts = ['rise', 'draw', 'assemble', 'jumble', 'settle', 'drop', 'sag', 'wobble', 'squeeze'].map((style, i) => ({at: i * .5, do: 'act', target: 'h', style}));
-  const scene = {elements: words, beats: [{id: 'a', length: 6, actions: [...acts, {at: 5, do: 'act', target: 'h', style: 'stretch', letter: 1},
+  const scene = {elements: words, beats: [{id: 'a', length: 6, actions: [{at: 0, do: 'act', target: 'k', style: 'rise'}, {at: .1, do: 'act', target: 'l', style: 'rise'}, ...acts, {at: 5, do: 'act', target: 'h', style: 'stretch', letter: 1},
     {at: 5.2, do: 'act', target: 'h', style: 'multiply', count: 4}, {at: 5.5, do: 'exit', target: 'h', to: 'letters'}]},
     {id: 'b', length: 2, clear: {}, actions: []}]};
   const c = compileScene(scene, {id: 's', start: 0, assetName: (x) => x});
@@ -189,6 +189,42 @@ check('text narration: kinetic captions rise word by word; key words carry the m
   const html = readFileSync(join(dir, 'out', 'index.html'), 'utf8');
   if (!html.includes('subtitle kinetic mood-tension') || !html.includes('subtitle kinetic mood-relief') || !/class="em">deadline/.test(html) || !html.includes('"op":"words","sel":"#sub-1"'))
     throw new Error('kinetic captions missing');
+});
+
+// Faults of the first animated-text film made in HyperFrames Desktop (2026-12-14).
+check('scenes: any word behaviour shows the word; an element that never appears is refused', () => {
+  const word = {id: 'h', type: 'word', role: 'hero', text: 'How much?'};
+  const c = compileScene({elements: [word], beats: [{length: 2, actions: [{at: 0, do: 'act', target: 'h', style: 'wobble'}]}]}, {id: 's', start: 0, assetName: (x) => x});
+  if (!c.ops.some((o) => o.sel === '#s-h' && o.to?.opacity === 1)) throw new Error('the word stays invisible');
+  let error = '';
+  try { compileScene({elements: [word], beats: [{length: 2, actions: []}]}, {id: 's', start: 0, assetName: (x) => x}); } catch (e) { error = e.message; }
+  if (!/never appears.*How much/.test(error)) throw new Error('accepted a hidden element: ' + error);
+});
+check('scenes: multiplied words are few, never pile up, and leave with the next beat', () => {
+  const scene = {elements: [{id: 'h', type: 'word', role: 'hero', text: 'Times', x: 500, y: 500}], beats: [
+    {length: 2, actions: [{at: 0, do: 'act', target: 'h', style: 'multiply', count: 40, scale: 1}]}, {length: 1, clear: {}, actions: []}]};
+  const c = compileScene(scene, {id: 's', start: 0, assetName: (x) => x});
+  const copies = [...c.elements.values()].filter((e) => e._copyOf);
+  if (copies.length < 3 || copies.length > 8) throw new Error(copies.length + ' copies');
+  for (const a of copies) for (const b of copies) if (a !== b && Math.abs(a.x - b.x) < (a.size + b.size) && Math.abs(a.y - b.y) < (a.size + b.size) / 2)
+    throw new Error('copies pile up');
+  if ([...copies, {id: 'h'}].some((e) => c.state.get(e.id).opacity !== 0)) throw new Error('still on screen in the next beat');
+});
+const {narrationLag} = await import('./lib/produce.mjs');
+check('qa: narration that would fall behind the picture is reported', () => {
+  const step = (at) => ({at, label: 'x', voice: {text: 'This line takes a good while to read through.'}});
+  if (narrationLag([step(1), step(8), step(15)], {captions: true, demo: 30}).length) throw new Error('well-spaced steps reported');
+  const late = narrationLag([step(1), step(2), step(3), step(4)], {captions: true, demo: 30});
+  if (!late.some((l) => l.n === 4 && l.lag > 2)) throw new Error(JSON.stringify(late));
+});
+check('builder: a step label leaves with its page, but stays long enough to read', () => {
+  const plan = {title: 'L', sourceDuration: 6, soundEffects: false, story: estimated(example.story), segments: [{in: 0, out: 6}],
+    steps: [{at: .5, label: 'Open it', labelUntil: 1}]};
+  writeFileSync(join(tmp, 'plan-label.json'), JSON.stringify(plan));
+  const r = spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'build.mjs'), join(tmp, 'plan-label.json'), video, join(tmp, 'project-label')], {encoding: 'utf8'});
+  if (r.status !== 0) throw new Error(r.stderr.slice(-300));
+  const d = Number(/class="clip callout" id="step-1" data-start="[\d.]+" data-duration="([\d.]+)"/.exec(readFileSync(join(tmp, 'project-label', 'index.html'), 'utf8'))[1]);
+  if (Math.abs(d - 2.5) > .01) throw new Error('label lasts ' + d);
 });
 
 // Fixed bands (browser bar, taskbar) are found, and zooms stay between them unless the target is inside one.
@@ -479,6 +515,38 @@ check('start: recordings over the length limit need a part; the part is cut and 
   const part = run('start', video, '--part', '0:01-0:03');
   const job = JSON.parse(readFileSync(join(dir, 'ulit-job', 'job.json'), 'utf8'));
   if (part.status !== 0 || !job.source.endsWith('source-part.mp4') || !existsSync(job.source) || job.original?.from !== 1) throw new Error(part.stdout + part.stderr);
+});
+check('hooks: ElevenLabs generation waits for the approved plan; a job cannot be exported around the approvals', () => {
+  const tool = (dir, name) => decision(hook('guard', {tool_name: name, cwd: dir, tool_input: {}}));
+  const speech = 'mcp__claude_ai_ElevenLabs__creative_generate_speech';
+  const waiting = reviewProject('voice-waiting', 'plan-review'), ok = reviewProject('voice-ok', 'plan-approved');
+  if (tool(waiting, speech) !== 'deny' || tool(waiting, 'mcp__elevenlabs__text_to_speech') !== 'deny') throw new Error('speech allowed before approval');
+  if (tool(ok, speech) || tool(waiting, 'mcp__claude_ai_ElevenLabs__creative_list_voices') || tool(tmp, speech)) throw new Error('refused too much');
+  const bash = (command, cwd = ok) => decision(hook('guard', {tool_name: 'Bash', cwd, tool_input: {command}}));
+  if (bash('node hyperframes.mjs render ulit-job/project -o x.mp4') !== 'deny' || bash('npx hyperframes render', join(ok, 'ulit-job', 'project')) !== 'deny')
+    throw new Error('direct export allowed');
+  if (bash('npx hyperframes render other-project', tmp)) throw new Error('refused another project');
+});
+check('story choices need the user\'s answer, and a changed recording cancels the approvals', () => {
+  const dir = reviewProject('choice', 'cleanup-review');
+  say(dir, 'approved');
+  const run = () => spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'ulit.mjs'), 'story-mode', 'claude', '--narration', 'none'], {cwd: dir, encoding: 'utf8'});
+  const early = run();
+  if (early.status === 0 || !/has not answered/.test(early.stderr)) throw new Error('chose for the user: ' + early.stdout);
+  say(dir, 'you write it, captions, 2 minutes');
+  const answered = run();
+  if (answered.status !== 0 || readJob(dir).stage !== 'plan-draft') throw new Error(answered.stderr);
+  const j = readJob(dir);
+  writeFileSync(join(dir, 'source.bin'), 'one');
+  writeFileSync(join(dir, 'ulit-job', 'job.json'), JSON.stringify({...j, stage: 'story-choice', source: join(dir, 'source.bin'), sourceId: 'another'}));
+  const changed = run();
+  if (changed.status === 0 || !/recording changed/.test(changed.stderr)) throw new Error('changed recording accepted');
+});
+check('hooks: asking for a reply without a question mark is not blocked', () => {
+  const t = join(tmp, 'transcript.jsonl');
+  const stop = (text) => { writeFileSync(t, JSON.stringify({type: 'assistant', message: {content: [{type: 'text', text}]}})); return hook('stop', {cwd: project, transcript_path: t})?.decision; };
+  if (stop('Please send "approved" once more, or tell me what to change.') || stop('**Should I switch them off?** It applies to all projects.')) throw new Error('blocked a request');
+  if (stop('The cleaned video is ready.') !== 'block') throw new Error('did not block a silent ending');
 });
 check('hooks: job state and generated plan cannot be edited by hand', () => {
   for (const file_path of [join(project, 'ulit-job', 'job.json'), join(project, '.ulit', 'turns.jsonl'), join(project, 'storytelling', 'production-plan.md')])

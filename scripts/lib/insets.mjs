@@ -25,8 +25,10 @@ export function contentInsets(frames, width, height) {
   return {top: +top.toFixed(4), bottom: +bottom.toFixed(4)};
 }
 
-export function videoInsets(file, duration, {width = 640, height = 360, samples = 20} = {}) {
-  const r = spawnSync(tools().ffmpeg, ['-v', 'error', '-i', file, '-vf', `fps=${(samples / Math.max(1, duration)).toFixed(5)},scale=${width}:${height},format=gray`,
+// crop: look only inside this area of the recording (the product region).
+export function videoInsets(file, duration, {width = 640, height = 360, samples = 20, crop = null} = {}) {
+  const inside = crop ? `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y},` : '';
+  const r = spawnSync(tools().ffmpeg, ['-v', 'error', '-i', file, '-vf', inside + `fps=${(samples / Math.max(1, duration)).toFixed(5)},scale=${width}:${height},format=gray`,
     '-f', 'rawvideo', '-'], {maxBuffer: width * height * (samples + 4)});
   if (r.status !== 0 || !r.stdout?.length) return {top: 0, bottom: 1};
   const size = width * height;

@@ -17,6 +17,7 @@ const runtime = fileURLToPath(new URL('../skills/ulit-hyperframes-production/ass
 const sfxIndex = JSON.parse(await readFile(join(runtime, 'media', 'sfx', 'index.json'), 'utf8'));
 const output = resolve(outputPath);
 const fps = 30;
+const MIN_LABEL = 2.5;
 const sec = (frames) => (frames / fps).toFixed(6);
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 
@@ -108,7 +109,10 @@ steps.forEach((st, i) => {
   if (typeof st.label !== 'string' || !st.label.trim() || st.label.split(/\s+/).length > 8) throw new Error('Step labels need 1–8 words: "' + st.label + '"');
   const nextAt = i + 1 < steps.length ? toOutput(steps[i + 1].at)?.t ?? demoEnd / fps : demoEnd / fps;
   const start = Math.max(demoStart / fps, m.t - .15);
-  const dur = Math.min(5, Math.max(1.2, Math.min(nextAt, demoEnd / fps) - start - .1));
+  let dur = Math.min(5, Math.max(1.2, Math.min(nextAt, demoEnd / fps) - start - .1));
+  // The label ends when the screen it describes is gone, but never before it can be read.
+  const gone = Number.isFinite(st.labelUntil) ? toOutput(st.labelUntil)?.t : null;
+  if (gone) dur = Math.min(dur, Math.max(MIN_LABEL, gone - start));
   const id = 'step-' + (i + 1);
   const box = st.box ? {x0: content.ox + st.box.x0 * content.cw, x1: content.ox + st.box.x1 * content.cw, y0: content.oy + st.box.y0 * content.ch, y1: content.oy + st.box.y1 * content.ch} : null;
   stepData.push({id, shot: m.shot.id, start, end: start + dur, box});

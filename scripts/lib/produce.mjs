@@ -55,6 +55,22 @@ export function actionList(job, cleanup, {limit = 40} = {}) {
   return {md, count: list.length};
 }
 
+// Narration lines never overlap: a line waits for the one before. Steps that come too close together make the lines
+// drift behind their pictures. Same rule as the builder; times in demo seconds.
+const MAX_LAG = 2;
+export function narrationLag(steps, {captions, demo}) {
+  let free = 0;
+  const late = [];
+  for (const [i, s] of [...steps].sort((a, b) => a.at - b.at).entries()) {
+    if (!s.voice?.text) continue;
+    const at = Math.max(s.at + .05, free + .15);
+    free = at + (s.voice.duration ?? (captions ? readingTime(s.voice.text) : estimate(s.voice.text)));
+    const lag = Math.max(at - s.at, free - demo);
+    if (lag > MAX_LAG) late.push({n: s.n ?? i + 1, label: s.label, lag: +lag.toFixed(1)});
+  }
+  return late;
+}
+
 function withEstimates(scene) {
   return scene && {...scene, beats: scene.beats.map((b) => b.voice ? {...b, voice: {text: b.voice.text, duration: b.voice.duration ?? estimate(b.voice.text)}} : b)};
 }
@@ -195,6 +211,9 @@ export function buildPlan(job, draftIn, cleanup, {video} = {}) {
     // The ring belongs to one screen: it ends when the screen changes after the action (page, scroll, dialog).
     const change = cleanup.actions.find((a) => ['navigation', 'scroll', 'dialog', 'update'].includes(a.kind) && a.at > f.at + .6);
     if (change) st.ringUntil = change.at;
+    // The label leaves with the page it describes (a page change, not every small update).
+    const left = cleanup.actions.find((a) => ['navigation', 'scroll'].includes(a.kind) && a.at > f.at + .6);
+    if (left) st.labelUntil = left.at;
     focusSteps.push({...f, at: f.at});
   }
   const insets = videoInsets(join(job.dir, 'cleaned.mp4'), media.duration);
@@ -229,6 +248,10 @@ export function quality(job, draftIn, cleanup, {budget} = {}) {
   const gapAt = times.slice(1).findIndex((t, i) => t - times[i] === longestGap);
   if (longestGap > 25 && info.duration <= L + 1) issues.push(`No explanation between ${clock(times[gapAt])} and ${clock(times[gapAt + 1])} of the demo (${Math.round(longestGap)} s, max 25 s): add a step for an action there (actions.md), or cut that stretch.`);
   else if (longestGap > 25) notes.push(`Longest stretch without an explanation: ${Math.round(longestGap)} s (${clock(times[gapAt])}–${clock(times[gapAt + 1])}); fine while the demo is above its target, it shrinks when fitted.`);
+  const late = narrationLag(plan.steps ?? [], {captions: job.narration !== 'elevenlabs', demo: info.duration});
+  if (late.length) issues.push(`${job.narration === 'elevenlabs' ? 'The voice' : 'Captions'} would fall behind the picture by up to ${Math.max(...late.map((l) => l.lag))} s at steps ` +
+    `${late.map((l) => l.n).join(', ')}: the steps are too close together for their lines. Shorten those lines, or remove "voice" from some of these steps (the label still shows).`);
+  if (!Array.isArray(draft.sensitive)) issues.push('story.json needs "sensitive": what is visible in the recording that viewers should perhaps not see (internal prices, client names, project notes, e-mails, inbox, personal data), one short sentence each, or [] after checking.');
   const chapters = [...(draft.chapters ?? [])].sort((a, b) => a.at - b.at);
   chapters.forEach((c, i) => { const n = steps.filter((s) => s.at >= c.at && s.at < (chapters[i + 1]?.at ?? Infinity)).length; if (n < 2) issues.push(`Chapter "${c.title}" needs at least 2 explanations.`); });
   const boxed = steps.filter((s) => s.box).length;

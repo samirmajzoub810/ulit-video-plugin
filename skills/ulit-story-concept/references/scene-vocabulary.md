@@ -56,7 +56,9 @@ Beat fields: `id`, `voice` {`text`, then `file` + measured `duration`}, `subtitl
   below it with the role's gap; inherits x/align), `gap`, `jitter` (hand-made tilt; hero only by default).
 - `act` on a word (`style`): `rise` (word by word, the calm default), `draw` (letter by letter), `assemble` (scattered
   letters fly together), `jumble` / `settle`, `stretch` (`letter`, `count`: "looong"), `multiply` (`count`, `scale`,
-  `area` {x0,y0,x1,y1}), `squeeze` (`amount`), `drop` (`letter`), `sag` (`amount`), `wobble` (`cycles`).
+  `area` {x0,y0,x1,y1}; at most 8 small copies, never overlapping), `squeeze` (`amount`), `drop` (`letter`), `sag` (`amount`), `wobble` (`cycles`).
+- Every element of a scene must appear: give it an `enter`, or for a word any `act`; a scene that declares something
+  never shown is refused.
 - `exit` with `to: "letters"` (letter by letter); a beat's `clear: {}` (or `{keep: [ids]}`) removes everything shown so
   far in one consistent move.
 - Narration lines (`beat.voice`, `step.voice`) may carry `emphasis: ["word"]` and `mood` (tension / relief / neutral):
