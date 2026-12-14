@@ -527,7 +527,9 @@ export function compileScene(scene, {id, start, assetName}) {
             go(l, {y: 1100, rotation: 75 + rand() * 40, x: l.x + 60}, at + .18, num(action.dur, 1), ease ?? 'power2.in');
           } else if (style === 'sag') {
             // The word bends under its own weight.
-            const n = letters.length, amount = num(action.amount, L.size * .35);
+            // A word with a line stacked under it may bend only into the gap between them.
+            const below = authored.find((e) => e.under === target);
+            const n = letters.length, amount = Math.min(num(action.amount, L.size * .35), below ? num(below.gap, roleOf(below).gap) * .6 : Infinity);
             for (const [k, l] of letters.entries()) go(l, {y: rest(l).y + amount * Math.sin(Math.PI * (k + .5) / n)},
               at + Math.abs(k - (n - 1) / 2) * .02, num(action.dur, .9), ease ?? 'bounce.out');
           } else if (style === 'wobble') {

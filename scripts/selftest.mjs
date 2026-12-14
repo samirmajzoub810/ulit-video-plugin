@@ -210,6 +210,15 @@ check('scenes: multiplied words are few, never pile up, and leave with the next 
     throw new Error('copies pile up');
   if ([...copies, {id: 'h'}].some((e) => c.state.get(e.id).opacity !== 0)) throw new Error('still on screen in the next beat');
 });
+check('scenes: a sagging word does not bend into the line under it', () => {
+  const depth = (under) => {
+    const elements = [{id: 'h', type: 'word', role: 'hero', text: 'Budget', x: 500, y: 400}, ...(under ? [{id: 'l', type: 'word', role: 'lead', text: 'a line', under: 'h'}] : [])];
+    const actions = [{at: 0, do: 'act', target: 'h', style: 'sag'}, ...(under ? [{at: 0, do: 'act', target: 'l', style: 'rise'}] : [])];
+    const c = compileScene({elements, beats: [{length: 2, actions}]}, {id: 's', start: 0, assetName: (x) => x});
+    return Math.max(...c.ops.filter((o) => o.sel?.startsWith('#s-h .l') && o.to).map((o) => o.to.y ?? 0));
+  };
+  if (depth(true) > 20 || depth(false) < 40) throw new Error(depth(true) + ' / ' + depth(false));
+});
 const {narrationLag} = await import('./lib/produce.mjs');
 check('qa: narration that would fall behind the picture is reported', () => {
   const step = (at) => ({at, label: 'x', voice: {text: 'This line takes a good while to read through.'}});
