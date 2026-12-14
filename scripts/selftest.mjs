@@ -601,6 +601,22 @@ check('replies are recorded and approvals work when Claude\'s shell is inside th
   if (s.status !== 0 || !/story-choice/.test(s.stdout)) throw new Error('status from assets/: ' + s.stderr);
 });
 
+check('a reply the message hook missed is read from the chat history: no second request to the user', () => {
+  const dir = reviewProject('missed-reply', 'cleanup-review');
+  const t = join(tmp, 'missed.jsonl');
+  const at = new Date().toISOString();
+  writeFileSync(t, [{type: 'user', timestamp: at, message: {content: desktopMessage('no it is good')}},
+    {type: 'assistant', message: {content: [{type: 'tool_use', name: 'Bash'}]}},
+    {type: 'user', timestamp: at, message: {content: [{type: 'tool_result', content: 'x'}]}}].map((e) => JSON.stringify(e)).join('\n'));
+  const g = decision(hook('guard', {tool_name: 'Bash', cwd: dir, transcript_path: t, tool_input: {command: 'node ulit.mjs approve cleanup'}}, {HYPERFRAMES_DESKTOP_PROJECT: dir}));
+  if (g !== 'allow') throw new Error('guard: ' + g);
+  const r = approve(dir);
+  if (r.status !== 0 || readJob(dir).approvals.cleanup?.note !== 'no it is good') throw new Error(r.stderr + JSON.stringify(readJob(dir).approvals));
+  const old = reviewProject('old-reply', 'cleanup-review');
+  writeFileSync(t, JSON.stringify({type: 'user', timestamp: new Date(Date.now() - 3600e3).toISOString(), message: {content: 'yes'}}));
+  if (decision(hook('guard', {tool_name: 'Bash', cwd: old, transcript_path: t, tool_input: {command: 'node ulit.mjs approve cleanup'}})) !== 'deny') throw new Error('used a reply from before the demo was shown');
+});
+
 rmSync(tmp, {recursive: true, force: true});
 console.log(failed ? `\n${failed} check(s) failed.` : '\nAll checks passed.');
 process.exitCode = failed ? 1 : 0;

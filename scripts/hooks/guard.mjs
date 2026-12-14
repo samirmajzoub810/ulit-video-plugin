@@ -12,8 +12,8 @@
 //  - ElevenLabs generation tools wait for an approved production plan while a job is in progress.
 import { basename, dirname, join, resolve, relative, isAbsolute } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
-import { input, out, safe, jobForCommand, jobsIn } from './common.mjs';
-import { approvalEvidence, activeJobs, competingSkill, competingSkillFile, ulitIntent } from '../lib/workflow.mjs';
+import { input, out, safe, jobForCommand, jobsIn, lastUserMessage } from './common.mjs';
+import { approvalEvidence, recordTurn, userWords, isRealUserText, projectDir, activeJobs, competingSkill, competingSkillFile, ulitIntent } from '../lib/workflow.mjs';
 
 // A shell command changes protected job state only when, within one command segment, a protected file is the target
 // of a redirect or the argument of a writing command. Reading it ("cat job.json 2>&1") or writing another file in the
@@ -33,7 +33,7 @@ const ARG = String.raw`(?:"[^"$\`]*"|'[^']*'|[^\s;&|<>$\`"']+)`;
 const APPROVE_ALONE = new RegExp(String.raw`^\s*(?:cd\s+${ARG}\s*(?:&&|;)\s*)?(?:(?:bash|node)\s+)?(?:"[^"\`;&|]*ulit(?:\.mjs)?"|[^\s;&|]*ulit(?:\.mjs)?)\s+approve\s+(?:cleanup|story)(?:\s+--[\w-]+(?:[ =]${ARG})?)*\s*(?:2>&1)?\s*$`);
 const decide = (decision, reason) => out({hookSpecificOutput: {hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason}});
 safe(async () => {
-  const {tool_name: tool, tool_input: ti = {}, cwd, shellCwd = cwd} = await input();
+  const {tool_name: tool, tool_input: ti = {}, cwd, shellCwd = cwd, transcript_path: transcript} = await input();
   // Why HyperFrames' whole-video skills are refused here (null = they are not).
   const ulitBusy = () => {
     const job = activeJobs(jobsIn(cwd))[0];
@@ -97,7 +97,14 @@ safe(async () => {
   if (/(\bulit\.mjs\b|[\\/]bin[\\/]ulit\b)/.test(cmd) && /\bapprove\b/.test(cmd)) {
     const job = jobForCommand(cmd, shellCwd, cwd);
     if (!job) return;
-    const ev = approvalEvidence(job, {hooksActive: true});
+    let ev = approvalEvidence(job, {hooksActive: true});
+    // A reply the message hook missed (for whatever reason) is taken from the chat history itself: the user is never
+    // asked to say it again because of a technical problem.
+    if (ev.hooks && !ev.turn) {
+      const last = lastUserMessage(transcript), since = [job.stageAt, job.lastApprovalTurnAt].filter(Boolean).sort().at(-1);
+      const words = last && userWords(last.text);
+      if (words && isRealUserText(words) && (!since || !last.at || last.at > since)) { recordTurn(projectDir(job.dir), words); ev = approvalEvidence(job, {hooksActive: true}); }
+    }
     if (ev.hooks && !ev.turn) return decide('deny', 'The user has not replied since you presented it. Present it, ask for feedback or approval, and wait for their reply.');
     const what = /approve\s+(cleanup|story)/.exec(cmd)?.[1] ?? 'this step';
     const label = what === 'cleanup' ? 'cleaned demo' : what === 'story' ? 'production plan' : what;

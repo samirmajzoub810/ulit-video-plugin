@@ -9,6 +9,8 @@ The user is a business user: speak plainly, no file formats, flags or code in yo
 user's project folder with the Bash tool: `bash "${CLAUDE_PLUGIN_ROOT}/bin/ulit" <command>` (it finds Node itself, also
 the copy inside HyperFrames Desktop; job in `ulit-job/`; `--job <folder>` for a second video). `status` says where the job stands at any time; the plugin's hooks also remind you of the stage.
 
+**Never make the user repeat themselves.** Never ask the user to repeat, re-send or re-confirm an answer they already gave, and never explain the plugin's technical problems to them (folders, hooks, records). If a plugin command fails for a technical reason, fix it yourself or say once, in one sentence, that something went wrong and what you are doing about it. An answer, once given, stands.
+
 **The workflow is a sequence with three stops where the user decides.** End your turn with a question at each stop:
 1. after presenting the cleaned demo, 2. when asking who writes the storytelling, 3. after presenting the production plan.
 **You judge whether the user approves**, from the meaning of their reply, in any wording or language; then you record it

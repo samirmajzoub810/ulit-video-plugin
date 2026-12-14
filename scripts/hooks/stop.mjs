@@ -13,6 +13,6 @@ safe(async () => {
     if (!st.review && !st.ask) continue;
     // While something waits for the user, every turn ends with a question that keeps them on track (once per turn).
     if (asksUser(lastAssistantText(transcript))) continue;
-    return out({decision: 'block', reason: `ULiT video workflow: the job is waiting for ${st.waiting}. Answer what the user asked, then remind them in one sentence what is waiting for them and end with the question (${st.next})`});
+    return out({decision: 'block', reason: `ULiT video workflow: the job is waiting for ${st.waiting}. Answer what the user asked, then remind them in one sentence what is waiting for them and end with the question (${st.next}). Do not ask again for anything the user already answered.`});
   }
 });

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.1 — the user is never asked to repeat an answer
+- **Replies recorded wherever Claude's shell is.** After Claude moved its shell into `ulit-job/` (to tidy temporary
+  files), the plugin no longer found the project: replies were not recorded, every approval was refused, and the user was
+  asked to confirm three times. The hooks and commands now find the project from any folder inside it.
+- **Self-healing approvals.** If a reply was not recorded for any technical reason, the approval check reads the user's
+  last message from the chat history itself.
+- **Rule for the whole workflow:** Claude never asks the user to repeat or re-confirm an answer they already gave and never
+  explains the plugin's technical problems to them.
+- Live test (Sonnet, Desktop settings, shell inside the job folder): "no it is good" and "i confirm" approved at once,
+  "no, cut the start" not. Self-test: 2 checks added.
+
 ## 0.15.0 — approvals in HyperFrames Desktop; film quality rules
 - **Desktop approvals work.** Desktop adds text to every message (an app context block, notes, attachment lines); it is
   removed before the user's words are recorded or read. Before, a plain "approved" was never recorded there.

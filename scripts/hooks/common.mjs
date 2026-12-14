@@ -27,6 +27,19 @@ export function jobForCommand(command, cwd, project = projectOf(cwd)) {
   const jobs = jobsIn(project);
   return jobs.find((j) => j.dir.endsWith('ulit-job')) ?? jobs[0] ?? null;
 }
+export function lastUserMessage(transcriptPath) {
+  try {
+    const lines = readFileSync(transcriptPath, 'utf8').split('\n').filter(Boolean).reverse();
+    for (const l of lines) {
+      const e = JSON.parse(l);
+      if (e.type !== 'user' || e.isMeta || e.isSidechain) continue;
+      const c = e.message?.content;
+      const text = typeof c === 'string' ? c : Array.isArray(c) && !c.some((x) => x.type === 'tool_result') ? c.filter((x) => x.type === 'text').map((x) => x.text).join('\n') : '';
+      if (text.trim()) return {at: e.timestamp ?? null, text};
+    }
+  } catch { /* no transcript */ }
+  return null;
+}
 export function lastAssistantText(transcriptPath) {
   try {
     const lines = readFileSync(transcriptPath, 'utf8').split('\n').filter(Boolean).reverse();

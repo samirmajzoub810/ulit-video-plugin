@@ -19,7 +19,7 @@ function approvalNote(jobs) {
     return `The ${what === 'cleanup' ? 'cleaned demo' : 'production plan' + (job.planVersion ? ' (version ' + job.planVersion + ')' : '')} of ${job.dir} is waiting for the user's approval. ` +
       `Judge what their message means. A yes, however they word it → run "approve ${what}" now, as a command on its own${waiting.length > 1 ? ' with --job "' + job.dir + '"' : ''}, ` +
       'then continue. A no, a change request, a question, an answer to something else, a yes to another version, or real doubt → do not approve: ' +
-      'handle it, or ask in plain words. Never require a particular word or command.';
+      'handle it, or ask in plain words. Never require a particular word or command. ' + "Never ask the user to repeat, re-send or re-confirm an answer they already gave, and never explain the plugin's technical problems to them (folders, hooks, records). If a plugin command fails for a technical reason, fix it yourself or say once, in one sentence, that something went wrong and what you are doing about it.";
   }).join('\n') || null;
 }
 
