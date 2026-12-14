@@ -16,7 +16,7 @@ import { clock, parseRange } from './lib/vision.mjs';
 import { tools, probe, ffmpeg } from './lib/tools.mjs';
 import { contactSheet, evenly } from './lib/sheet.mjs';
 import { actionTimeline } from './lib/actions.mjs';
-import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits, intentFile, fingerprint, turnsSince, projectDir, recommendedDuration, demoLength } from './lib/workflow.mjs';
+import { STAGES, projectOf, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits, intentFile, fingerprint, turnsSince, projectDir, recommendedDuration, demoLength } from './lib/workflow.mjs';
 import { videoInsets } from './lib/insets.mjs';
 import { showInPreview } from './lib/preview.mjs';
 const shown = (file, what) => { if (file) console.log(`Shown in HyperFrames Preview: the ${what} now plays as the project's main video (${file}).`); };
@@ -31,7 +31,8 @@ const rest = argv.filter((_, i) => i !== commandIndex);
 const flag = (name) => { const i = rest.indexOf('--' + name); return i >= 0 ? rest[i + 1] : undefined; };
 const flags = (name) => rest.flatMap((v, i) => rest[i - 1] === '--' + name ? [v] : []);
 const has = (name) => rest.includes('--' + name);
-const jobDir = resolve(flag('job') ?? 'ulit-job');
+// Without --job: the project's ulit-job/, also when the shell is inside the job folder or another subfolder.
+const jobDir = flag('job') ? resolve(flag('job')) : existsSync('job.json') && existsSync('analysis.json') ? resolve('.') : join(projectOf('.'), 'ulit-job');
 const jobFile = join(jobDir, 'job.json');
 
 const NEXT = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.next]));

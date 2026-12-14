@@ -3,7 +3,7 @@
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 export const STAGES = {
   started: {next: 'Run: analyze'},
@@ -22,6 +22,25 @@ export const STAGES = {
 export const projectDir = (jobDir) => dirname(jobDir);
 export const evidenceFile = (project) => join(project, '.ulit', 'turns.jsonl');
 export const storytellingDir = (jobDir) => basename(jobDir) === 'ulit-job' ? join(dirname(jobDir), 'storytelling') : join(dirname(jobDir), 'storytelling', basename(jobDir));
+
+// The user's project from any folder inside it. Claude's shell may have moved into ulit-job/ or assets/; the hooks and the
+// commands must still find the project (seen 2026-12-14: replies were not recorded after a "cd ulit-job"). HyperFrames
+// Desktop names the project folder; otherwise the nearest folder up holding a job or the plugin's .ulit/ record.
+export function projectOf(dir) {
+  const start = resolve(dir || process.cwd());
+  const desktop = process.env.HYPERFRAMES_DESKTOP_PROJECT;
+  if (desktop) {
+    const rel = relative(resolve(desktop), start);
+    if (!rel.startsWith('..') && !isAbsolute(rel)) return resolve(desktop);
+  }
+  for (let d = start, i = 0; i < 5; i++) {
+    if (findJobs(d).length || existsSync(join(d, '.ulit'))) return d;
+    const up = dirname(d);
+    if (up === d) break;
+    d = up;
+  }
+  return start;
+}
 
 // Job folders in a project: ./ulit-job and any ./<name>/job.json one level down.
 export function findJobs(project) {

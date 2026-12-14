@@ -33,7 +33,7 @@ const ARG = String.raw`(?:"[^"$\`]*"|'[^']*'|[^\s;&|<>$\`"']+)`;
 const APPROVE_ALONE = new RegExp(String.raw`^\s*(?:cd\s+${ARG}\s*(?:&&|;)\s*)?(?:(?:bash|node)\s+)?(?:"[^"\`;&|]*ulit(?:\.mjs)?"|[^\s;&|]*ulit(?:\.mjs)?)\s+approve\s+(?:cleanup|story)(?:\s+--[\w-]+(?:[ =]${ARG})?)*\s*(?:2>&1)?\s*$`);
 const decide = (decision, reason) => out({hookSpecificOutput: {hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason}});
 safe(async () => {
-  const {tool_name: tool, tool_input: ti = {}, cwd} = await input();
+  const {tool_name: tool, tool_input: ti = {}, cwd, shellCwd = cwd} = await input();
   // Why HyperFrames' whole-video skills are refused here (null = they are not).
   const ulitBusy = () => {
     const job = activeJobs(jobsIn(cwd))[0];
@@ -74,7 +74,7 @@ safe(async () => {
     // The main file, while it shows the plugin's preview, is ours to replace.
     if (job && /(^|[\\/])index\.html$/.test(path) && existsSync(path) && readFileSync(path, 'utf8').includes('<!-- ulit-preview:')) return;
     if (job && path && cwd) {
-      const rel = relative(resolve(cwd), resolve(cwd, path));
+      const rel = relative(resolve(cwd), resolve(shellCwd, path));
       const inside = rel && !rel.startsWith('..') && !isAbsolute(rel);
       // Our folders: storytelling/, .ulit/ and every job folder (ulit-job/, or <name>/ for a second video).
       const top = rel.split(/[\\/]/)[0];
@@ -88,14 +88,14 @@ safe(async () => {
   const cmd = String(ti.command ?? '');
   if (writesJobState(cmd)) return decide('deny', 'The video job state and the approval evidence are managed by ulit.mjs; do not change them by hand.');
   // Exporting a job's project with the HyperFrames CLI would skip both approvals.
-  const onJob = () => /ulit-job/.test(cmd + ' ' + cwd) || jobsIn(cwd).some((j) => cmd.includes(basename(j.dir))) ||
-    [resolve(cwd), dirname(resolve(cwd))].some((d) => existsSync(join(d, 'job.json')) && existsSync(join(d, 'cleanup.json'))); // inside a job folder
+  const onJob = () => /ulit-job/.test(cmd + ' ' + shellCwd) || jobsIn(cwd).some((j) => cmd.includes(basename(j.dir))) ||
+    [resolve(shellCwd), dirname(resolve(shellCwd))].some((d) => existsSync(join(d, 'job.json')) && existsSync(join(d, 'cleanup.json'))); // inside a job folder
   if (/hyperframes(\.(mjs|js|cmd))?["']?\s+render\b/i.test(cmd) && onJob())
     return decide('deny', 'Videos of a job are produced with "ulit.mjs produce" (it checks both approvals), not with "hyperframes render" on its project.');
   if (/\b(build|render)\.mjs\b/.test(cmd) && !/\bulit(\.mjs)?\b/.test(cmd.replace(/ulit-node/g, '')) && /ulit-job|[\\/]project\b/.test(cmd))
     return decide('deny', 'Videos of a job are produced with "ulit.mjs produce" (it checks both approvals), not with build.mjs/render.mjs directly.');
   if (/(\bulit\.mjs\b|[\\/]bin[\\/]ulit\b)/.test(cmd) && /\bapprove\b/.test(cmd)) {
-    const job = jobForCommand(cmd, cwd);
+    const job = jobForCommand(cmd, shellCwd, cwd);
     if (!job) return;
     const ev = approvalEvidence(job, {hooksActive: true});
     if (ev.hooks && !ev.turn) return decide('deny', 'The user has not replied since you presented it. Present it, ask for feedback or approval, and wait for their reply.');

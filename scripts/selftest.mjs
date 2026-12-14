@@ -587,6 +587,20 @@ check('preview: the cleaned demo, then the film, play in HyperFrames Preview; th
   if (showInPreview(plain, 'cleaned') || existsSync(join(tmp, 'not-hyperframes', 'index.html'))) throw new Error('wrote into a folder that is not a HyperFrames project');
 });
 
+check('replies are recorded and approvals work when Claude\'s shell is inside the job folder', () => {
+  const dir = reviewProject('inside-job', 'cleanup-review'), inner = join(dir, 'ulit-job');
+  writeFileSync(join(inner, 'analysis.json'), '{}');
+  hook('prompt', {cwd: inner, prompt: desktopMessage('no it is good')});
+  if (!existsSync(join(dir, '.ulit', 'turns.jsonl')) || existsSync(join(inner, '.ulit'))) throw new Error('reply not recorded in the project');
+  const guard = decision(hook('guard', {tool_name: 'Bash', cwd: inner, tool_input: {command: 'bash "/p/bin/ulit" approve cleanup --job "' + inner + '"'}}, {HYPERFRAMES_DESKTOP_PROJECT: dir}));
+  if (guard !== 'allow') throw new Error('guard: ' + guard);
+  const r = spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'ulit.mjs'), 'approve', 'cleanup'], {cwd: inner, encoding: 'utf8'});
+  if (r.status !== 0 || readJob(dir).stage !== 'story-choice') throw new Error('approve from inside the job folder: ' + r.stderr);
+  mkdirSync(join(dir, 'assets'), {recursive: true});
+  const s = spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'ulit.mjs'), 'status'], {cwd: join(dir, 'assets'), encoding: 'utf8'});
+  if (s.status !== 0 || !/story-choice/.test(s.stdout)) throw new Error('status from assets/: ' + s.stderr);
+});
+
 rmSync(tmp, {recursive: true, force: true});
 console.log(failed ? `\n${failed} check(s) failed.` : '\nAll checks passed.');
 process.exitCode = failed ? 1 : 0;

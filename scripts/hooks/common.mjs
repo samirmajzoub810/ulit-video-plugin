@@ -2,12 +2,15 @@
 // any unexpected error ends the hook silently (exit 0).
 import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve, isAbsolute } from 'node:path';
-import { findJobs, loadJob } from '../lib/workflow.mjs';
+import { findJobs, loadJob, projectOf } from '../lib/workflow.mjs';
 
 export async function input() {
   let raw = '';
   for await (const chunk of process.stdin) raw += chunk;
-  try { return JSON.parse(raw || '{}'); } catch { return {}; }
+  let data = {};
+  try { data = JSON.parse(raw || '{}'); } catch { /* not JSON */ }
+  // cwd = the user's project, wherever Claude's shell is inside it; shellCwd = the shell's own folder (relative paths).
+  return {...data, shellCwd: data.cwd, cwd: projectOf(data.cwd)};
 }
 export const out = (obj) => { process.stdout.write(JSON.stringify(obj)); };
 export function safe(fn) { fn().catch(() => process.exit(0)); }
@@ -17,11 +20,11 @@ export function jobsIn(cwd) {
   return findJobs(cwd || process.cwd()).map(loadJob).filter(Boolean);
 }
 // The job a ulit.mjs command line refers to (--job value, else the only/ default job of the project).
-export function jobForCommand(command, cwd) {
+export function jobForCommand(command, cwd, project = projectOf(cwd)) {
   const m = /--job\s+("([^"]+)"|'([^']+)'|(\S+))/.exec(command);
   const p = m ? (m[2] ?? m[3] ?? m[4]) : null;
   if (p) { const dir = isAbsolute(p) ? p : resolve(cwd, p); return existsSync(join(dir, 'job.json')) ? loadJob(dir) : null; }
-  const jobs = jobsIn(cwd);
+  const jobs = jobsIn(project);
   return jobs.find((j) => j.dir.endsWith('ulit-job')) ?? jobs[0] ?? null;
 }
 export function lastAssistantText(transcriptPath) {
