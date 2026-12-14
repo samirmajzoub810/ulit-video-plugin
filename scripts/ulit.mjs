@@ -18,6 +18,8 @@ import { contactSheet, evenly } from './lib/sheet.mjs';
 import { actionTimeline } from './lib/actions.mjs';
 import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits, intentFile, fingerprint, turnsSince, projectDir, recommendedDuration, demoLength } from './lib/workflow.mjs';
 import { videoInsets } from './lib/insets.mjs';
+import { showInPreview } from './lib/preview.mjs';
+const shown = (file, what) => { if (file) console.log(`Shown in HyperFrames Preview: the ${what} now plays as the project's main video (${file}).`); };
 import { writePlan, USER_TEMPLATE } from './lib/plan.mjs';
 
 // The command is the first word that is not an option or an option's value (options may come first).
@@ -192,6 +194,7 @@ switch (command) {
     console.log(`Cleaned demo: ${clock(cleanup.sourceDuration)} → ${clock(cleanup.duration)} (${cleanup.spans.length} part(s), all at real speed). ` +
       `Diagnosis: ${d.verdict}${d.cropped ? ', framed on the product' : ''}; removed ${clock(d.removedInside)} of pauses/blank screens inside the workflow and ${clock(d.removedOutside)} outside it. ` +
       'Files: cleaned.mp4, cleaned-sheet.png, cleanup.md (every removal with its reason)');
+    shown(showInPreview(job.dir, 'cleaned'), 'cleaned demo');
     save(job, 'cleanup-review');
     break;
   }
@@ -324,6 +327,7 @@ switch (command) {
     const cleanup = JSON.parse(readFileSync(join(job.dir, 'cleanup.json'), 'utf8'));
     const result = await produce(job, draft, cleanup, {draftQuality: has('draft')});
     console.log(`\nVideo ready: ${result.out} (${clock(result.duration)})`);
+    shown(showInPreview(job.dir, 'final'), has('draft') ? 'draft film' : 'finished film');
     if (!has('draft')) {
       if (flag('copy-to')) copyFileSync(result.out, resolve(flag('copy-to')));
       save(job, 'done');
@@ -339,6 +343,17 @@ switch (command) {
     setDuration(job, value);
     if (job.approvals.story) { delete job.approvals.story; console.log('The production plan must be shown again with the new duration (run plan).'); }
     save(job, ['plan-review', 'plan-approved', 'done'].includes(job.stage) ? 'plan-draft' : undefined);
+    break;
+  }
+  case 'show': {
+    // Puts a video in HyperFrames Preview by hand: cleaned | final | original (the user's own main file back).
+    const job = load();
+    const what = rest.find((v, i) => !v.startsWith('--') && !VALUED.has(rest[i - 1]));
+    if (!['cleaned', 'final', 'original'].includes(what)) fail('Use: show cleaned | show final | show original');
+    const file = showInPreview(job.dir, what);
+    if (!file) fail(what === 'original' ? 'There is no earlier main file to put back.' : 'Nothing to show yet, or this is not a HyperFrames project.');
+    console.log(what === 'original' ? 'The project\'s own main file is back in Preview.' : '');
+    shown(what === 'original' ? null : file, what === 'cleaned' ? 'cleaned demo' : 'finished film');
     break;
   }
   case 'release': {
@@ -415,5 +430,6 @@ No voice needed meanwhile: "narration text" (animated text) or "narration none" 
                                  the user edited the document by hand until their edits are in story.json)
   produce [--draft]              narration, build and render (needs both approvals)
   status                         where the job is and what comes next
+  show cleaned|final|original    put a video in HyperFrames Preview (done automatically after clean and produce)
   release                        the user wants another kind of video here: stop refusing HyperFrames' own video skills`);
 }

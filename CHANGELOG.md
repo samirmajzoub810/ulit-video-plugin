@@ -25,7 +25,10 @@
   a scroll, a page or a dialog, after at least 0.8 s; typing in its own field keeps it. Zooms are no longer held past the
   next action elsewhere. Measured on the test film: a ring that stayed 4.4 s through clicks and typing elsewhere now ends
   after 0.9 s, at the next click.
-- Self-test: 14 checks added.
+- **Results appear in HyperFrames Preview:** after the cleanup the cleaned demo, after production the finished film
+  (still editable) become the project's main video, so the user never has to find a file. Their own main file is kept
+  in `ulit-job/original-index.html` (`show original` puts it back; `show cleaned|final` switches).
+- Self-test: 15 checks added.
 
 ## 0.14.1 — zooms keep the taskbar out; clearer voice setup
 - **Camera:** fixed bands of the recording (browser tabs and address bar, operating-system taskbar) are detected as

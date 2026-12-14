@@ -48,7 +48,8 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
    Check `cleaned-sheet.png` for anything off-topic (other windows, a detour the presenter apologised for) and fix with
    `adjust`. If browser tabs, the address bar or the taskbar are visible, mention it and offer to hide them
    (`adjust --hide-bars`; `--show-bars` brings them back).
-4. **Stop 1:** present `ulit-job/cleaned.mp4` with the diagnosis from `cleanup.md` in plain words ("your recording was
+4. **Stop 1:** the cleaned demo is already playing in HyperFrames **Preview** (the plugin puts it there): tell the user
+   to watch it there; give the file path only if they ask or are not in HyperFrames. Present `ulit-job/cleaned.mp4` with the diagnosis from `cleanup.md` in plain words ("your recording was
    already clean: nothing was cut", or "I removed 4 waits (38 s) and the contact page"): length (from → to), what it
    shows, what was removed and why. Ask them to watch it
    and say what to restore, remove or change. Feedback → `adjust --restore 31:40-32:10 --remove 35:00-35:45` (original
@@ -119,4 +120,6 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
 11. `produce` builds the editable HyperFrames project (`ulit-job/project`) and renders `ulit-job/final.mp4`
     (about 2–3 minutes per minute of video). Look at `final-sheet.png` (one image): callouts beside their action, rings on
     the right element, zoom only on typing, captions readable, nothing leaving the frame.
-12. Give the user the video and its length; offer changes. Changes to content go back through `plan` and stop 3.
+12. The finished film is now in HyperFrames **Preview** (the project's main video, still editable there). Tell the user to
+    watch it there, give its length, and the path of `final.mp4` for sharing; offer changes. Their own earlier main file
+    is kept: `show original` puts it back, `show cleaned` / `show final` switch. Changes to content go back through `plan` and stop 3.

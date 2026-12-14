@@ -23,7 +23,7 @@ guides you through three stops where you decide:
    anything else, so they are never lost.
 3. **Video.** Claude produces the MP4 with animated text (kinetic typography), and a spoken voice if you want one (ElevenLabs, optional). The result has an
    animated opening in the ULiT / négoptim style, zooms only on typing, rings on the exact buttons and fields, chapter
-   cards and an end card. The video stays editable in HyperFrames.
+   cards and an end card. The video stays editable in HyperFrames, and plays in its Preview as soon as it is ready (the cleaned demo too).
 
 The plugin enforces this order with Claude Code hooks: nothing is approved before you have replied to what you were shown, and nothing is
 produced before both approvals.

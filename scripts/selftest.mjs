@@ -565,6 +565,28 @@ check('narration: animated text always; voice optional on top; old "captions onl
   const src = readFileSync(join(pluginRoot, 'scripts', 'lib', 'produce.mjs'), 'utf8');
   if (!/plan\.captionStyle = 'kinetic';/.test(src)) throw new Error('captions are not kinetic with a voice');
 });
+const {showInPreview} = await import('./lib/preview.mjs');
+check('preview: the cleaned demo, then the film, play in HyperFrames Preview; the user\'s main file is kept and can come back', () => {
+  const dir = join(tmp, 'preview-project'), job = join(dir, 'ulit-job');
+  mkdirSync(join(job, 'project'), {recursive: true});
+  writeFileSync(join(dir, 'hyperframes.json'), '{}');
+  writeFileSync(join(dir, 'index.html'), '<!doctype html><p>mine</p>');
+  ffmpeg(['-y', '-i', video, '-t', '2', '-c', 'copy', join(job, 'cleaned.mp4')]);
+  showInPreview(job, 'cleaned');
+  const cleaned = readFileSync(join(dir, 'index.html'), 'utf8');
+  if (!cleaned.includes('src="ulit-job/cleaned.mp4"') || !/data-duration="2\.0/.test(cleaned) || !existsSync(join(job, 'preview', 'gsap.min.js'))) throw new Error(cleaned.slice(0, 300));
+  writeFileSync(join(job, 'project', 'index.html'), '<!doctype html><link href="assets/brand.css"><video src="assets/recording.mp4"></video><script src="assets/gsap.min.js"></script>');
+  showInPreview(job, 'final');
+  const film = readFileSync(join(dir, 'index.html'), 'utf8');
+  if (!film.includes('href="ulit-job/project/assets/brand.css"') || !film.includes('src="ulit-job/project/assets/recording.mp4"')) throw new Error(film);
+  if (readFileSync(join(job, 'original-index.html'), 'utf8') !== '<!doctype html><p>mine</p>') throw new Error('the user\'s file was not kept, or was overwritten by a preview');
+  showInPreview(job, 'original');
+  if (readFileSync(join(dir, 'index.html'), 'utf8') !== '<!doctype html><p>mine</p>') throw new Error('not restored');
+  const plain = join(tmp, 'not-hyperframes', 'ulit-job');
+  mkdirSync(plain, {recursive: true}); writeFileSync(join(plain, 'cleaned.mp4'), '');
+  if (showInPreview(plain, 'cleaned') || existsSync(join(tmp, 'not-hyperframes', 'index.html'))) throw new Error('wrote into a folder that is not a HyperFrames project');
+});
+
 rmSync(tmp, {recursive: true, force: true});
 console.log(failed ? `\n${failed} check(s) failed.` : '\nAll checks passed.');
 process.exitCode = failed ? 1 : 0;

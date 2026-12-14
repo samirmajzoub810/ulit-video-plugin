@@ -11,7 +11,7 @@
 //  - build.mjs / render.mjs / "hyperframes render" are not run directly on a job: production goes through "ulit.mjs produce".
 //  - ElevenLabs generation tools wait for an approved production plan while a job is in progress.
 import { basename, dirname, join, resolve, relative, isAbsolute } from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { input, out, safe, jobForCommand, jobsIn } from './common.mjs';
 import { approvalEvidence, activeJobs, competingSkill, competingSkillFile, ulitIntent } from '../lib/workflow.mjs';
 
@@ -71,6 +71,8 @@ safe(async () => {
       return decide('deny', 'production-plan.md is generated: change story.json (the plan data), then run "ulit.mjs plan".');
     // Other files of the project while a ULiT video is in progress: only with the user's confirmation.
     const job = activeJobs(jobsIn(cwd))[0];
+    // The main file, while it shows the plugin's preview, is ours to replace.
+    if (job && /(^|[\\/])index\.html$/.test(path) && existsSync(path) && readFileSync(path, 'utf8').includes('<!-- ulit-preview:')) return;
     if (job && path && cwd) {
       const rel = relative(resolve(cwd), resolve(cwd, path));
       const inside = rel && !rel.startsWith('..') && !isAbsolute(rel);
