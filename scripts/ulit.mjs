@@ -16,7 +16,7 @@ import { clock, parseRange } from './lib/vision.mjs';
 import { tools, probe, ffmpeg } from './lib/tools.mjs';
 import { contactSheet, evenly } from './lib/sheet.mjs';
 import { actionTimeline } from './lib/actions.mjs';
-import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits, intentFile, fingerprint, turnsSince, projectDir } from './lib/workflow.mjs';
+import { STAGES, approvalEvidence, storytellingDir, recordApproval, planFingerprint, settingsOf, planEdits, writePlanEdits, intentFile, fingerprint, turnsSince, projectDir, recommendedDuration, demoLength } from './lib/workflow.mjs';
 import { videoInsets } from './lib/insets.mjs';
 import { writePlan, USER_TEMPLATE } from './lib/plan.mjs';
 
@@ -56,21 +56,27 @@ function fail(message) { console.error('\n✗ ' + message); process.exit(1); }
 function parseDuration(v) {
   const t = String(v ?? '').trim().toLowerCase();
   if (!t) return undefined;
+  if (/^(recommended|recommandée?)$/.test(t)) {
+    const r = recommendedDuration(demoLength(jobDir));
+    if (!r) fail('Run clean first: the recommendation follows from the cleaned demo.');
+    return r;
+  }
   if (/^(natural|none|auto|free)$/.test(t)) return null;
   const m = /^(\d+(?:\.\d+)?)\s*(m|min|minutes?)$/.exec(t);
   const s = m ? Number(m[1]) * 60 : /^\d+(:\d{1,2}){0,2}$/.test(t) ? t.split(':').map(Number).reduce((a, p) => a * 60 + p, 0) : NaN;
   if (!(s >= 10)) fail('Give the film duration as 2:30, 150 (seconds), "3 min" or "natural".');
   return s;
 }
-// Voice (ElevenLabs) or captions only: asked at stop 2 with the other storytelling choices. Choosing voice is the only
-// moment the ElevenLabs connection is checked (voice-status); audio is generated only after the plan is approved.
+// Animated text (kinetic typography) is always used; a voice (ElevenLabs) is optional on top of it. Asked at stop 2.
+// Choosing a voice is the only moment the ElevenLabs connection is checked (voice-status); audio only after plan approval.
+// "none" (plain captions, before 0.15.0) is read as "text".
 function setNarration(job, mode) {
   if (mode === undefined) return;
-  if (!['none', 'elevenlabs', 'text'].includes(mode)) fail('Narration must be elevenlabs (voice), text (animated text, no voice) or none (captions only).');
+  if (mode === 'none') mode = 'text';
+  if (!['elevenlabs', 'text'].includes(mode)) fail('Narration must be text (animated text) or elevenlabs (animated text and a voice).');
   job.narration = mode;
-  console.log('Narration: ' + (mode === 'text' ? 'animated text (no voice); narration lines appear as kinetic captions, key words carry the mood'
-    : mode === 'none' ? 'captions only (no voice); narration lines appear as on-screen captions'
-    : 'ElevenLabs voice. Check the connection now with: voice-status (audio is made only after the plan is approved)'));
+  console.log('Narration: ' + (mode === 'text' ? 'animated text: narration lines appear as kinetic captions, key words carry the mood'
+    : 'animated text and an ElevenLabs voice. Check the connection now with: voice-status (audio is made only after the plan is approved)'));
 }
 function setDuration(job, value) {
   const target = parseDuration(value);
@@ -242,7 +248,7 @@ switch (command) {
     const fitted = fitFor(job, draft, cleanup);
     const q = quality(job, draft, fitted.timeline, {budget: fitted.fit?.budget});
     if (q.issues.length) fail('Fix these before showing the plan to the user:\n- ' + q.issues.join('\n- ') + '\n' + q.notes.join('\n'));
-    if (!job.narration) fail('Ask the user first: "Do you want a voice narration, or captions only?" Then: narration elevenlabs | narration none.');
+    if (!job.narration) fail('Ask the user first whether they want a spoken voice in addition to the animated text. Then: narration elevenlabs | narration text.');
     if (!draft.concept) fail('story.json needs a "concept": two or three sentences describing the storytelling idea for the user.');
     // The user's own edits to the document come first: never overwrite them before they are in story.json.
     const edits = planEdits(job.dir);
@@ -371,7 +377,7 @@ No voice needed meanwhile: "narration text" (animated text) or "narration none" 
   }
   case 'voice-lines': {
     const job = load();
-    if (job.narration !== 'elevenlabs') fail('Narration has no voice (' + (job.narration === 'text' ? 'animated text' : 'captions only') + '). Use "narration elevenlabs" first if the user wants a voice.');
+    if (job.narration !== 'elevenlabs') fail('Narration has no voice (animated text only). Use "narration elevenlabs" first if the user wants a voice.');
     gate(job, 'cleanup', join(job.dir, 'cleanup.json'));
     gate(job, 'story', join(job.dir, 'story.json'));
     const {draft} = story(job);
@@ -385,14 +391,14 @@ No voice needed meanwhile: "narration text" (animated text) or "narration none" 
   }
   case 'status': {
     const job = load();
-    console.log(`Video: ${job.source}\nNarration: ${job.narration === 'elevenlabs' ? 'voice (ElevenLabs)' : job.narration === 'text' ? 'animated text' : job.narration === 'none' ? 'captions only' : 'not asked yet'}\nStoryteller: ${job.storyMode ?? 'not chosen'}\nFilm duration: ${job.targetDuration ? clock(job.targetDuration) : job.targetDuration === null ? 'natural' : 'not asked yet'}\nStage: ${job.stage}${STAGES[job.stage]?.waiting ? ' (waiting for ' + STAGES[job.stage].waiting + ')' : ''}\nPlan: ${join(storytellingDir(job.dir), 'production-plan.md')}\nApprovals: ${Object.entries(job.approvals).map(([k, v]) => k + ' (' + v.at.slice(0, 16) + ', ' + v.by + ')').join(', ') || 'none'}\nNext: ${NEXT[job.stage] ?? 'analyze'}`);
+    console.log(`Video: ${job.source}\nNarration: ${job.narration === 'elevenlabs' ? 'animated text and a voice (ElevenLabs)' : job.narration ? 'animated text' : 'not asked yet'}\nStoryteller: ${job.storyMode ?? 'not chosen'}\nFilm duration: ${job.targetDuration ? clock(job.targetDuration) : job.targetDuration === null ? 'natural' : 'not asked yet'}${recommendedDuration(demoLength(job.dir)) ? ' (recommended: ' + clock(recommendedDuration(demoLength(job.dir))) + ' for the ' + clock(demoLength(job.dir)) + ' cleaned demo)' : ''}\nStage: ${job.stage}${STAGES[job.stage]?.waiting ? ' (waiting for ' + STAGES[job.stage].waiting + ')' : ''}\nPlan: ${join(storytellingDir(job.dir), 'production-plan.md')}\nApprovals: ${Object.entries(job.approvals).map(([k, v]) => k + ' (' + v.at.slice(0, 16) + ', ' + v.by + ')').join(', ') || 'none'}\nNext: ${NEXT[job.stage] ?? 'analyze'}`);
     break;
   }
   default:
     console.log(`Commands (all accept --job <folder>, default ./ulit-job):
   start "<video.mp4>" [--part 12:30-20:00]   create a job (recordings over ${clock(MAX_SECONDS)}: choose a part)
   preview "<video.mp4>"          one overview picture with times, to choose the part of a long recording
-  narration elevenlabs|text|none   voice, animated text (no voice) or captions only (asked at stop 2)
+  narration text|elevenlabs      animated text always; elevenlabs adds a spoken voice (asked at stop 2)
   voice-status                   is Claude Code connected to ElevenLabs (MCP) or is an API key set?
   voice-lines                    the narration lines to generate with ElevenLabs (after story approval)
   analyze [--no-transcript]      find the product area, actions and topics (any length)
@@ -403,8 +409,8 @@ No voice needed meanwhile: "narration text" (animated text) or "narration none" 
   actions                        list the important actions of the cleaned demo (for step labels)
   focus [--set n=x,y[,zoom|ring|none]] [--verify all|1,2] [--redo]   the exact element of each step + proof sheets
   qa                             automatic checks of camera, explanations, narration and story order
-  story-mode claude|user [--narration elevenlabs|text|none] [--duration 2:30|natural]   stop 2: who writes the story, voice or captions, film duration
-  duration 2:30|150|"3 min"|natural   phase 2: the film's target duration (the demo is fitted to it in the plan)
+  story-mode claude|user [--narration text|elevenlabs] [--duration 2:30|recommended|natural]   stop 2: who writes the story, voice or not, film duration
+  duration 2:30|150|"3 min"|recommended|natural   phase 2: the film's target duration (the demo is fitted to it in the plan)
   plan [--edits-applied]         write storytelling/production-plan.md (needs passing qa; keeps earlier versions; stops if
                                  the user edited the document by hand until their edits are in story.json)
   produce [--draft]              narration, build and render (needs both approvals)

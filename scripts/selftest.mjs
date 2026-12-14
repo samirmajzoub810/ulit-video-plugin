@@ -219,6 +219,18 @@ check('scenes: a sagging word does not bend into the line under it', () => {
   };
   if (depth(true) > 20 || depth(false) < 40) throw new Error(depth(true) + ' / ' + depth(false));
 });
+// Highlights follow the recording: they end when the action moves elsewhere, not at the next page change.
+const {attentionLeaves} = await import('./lib/director.mjs');
+check('highlights: end when the recording moves to another field or button; stay while typing in their own field', () => {
+  const field = {at: 10, box: {x0: .2, y0: .3, x1: .5, y1: .35}};
+  const act = (at, kind, x, y) => ({at, end: at + .4, kind, box: {x0: x - .01, y0: y - .01, x1: x + .01, y1: y + .01}});
+  const acts = [act(10.4, 'typing', .3, .32), act(11.5, 'typing', .4, .32), act(12, 'pointer', .8, .8), act(12.6, 'click', .7, .6), act(15, 'navigation', .5, .5)];
+  if (attentionLeaves(field, acts) !== 12.6) throw new Error('left at ' + attentionLeaves(field, acts));
+  if (attentionLeaves({...field, box: null}, acts) !== 10.4) throw new Error('no box');
+  if (attentionLeaves(field, [act(11, 'scroll', .3, .32)]) !== 11) throw new Error('scroll inside the field must end it');
+  const {shots} = directSteps([{...field, n: 1, emphasis: 'zoom', kind: 'typing'}], acts, {duration: 30});
+  if (shots[0].until > 12.6 + 1e-6) throw new Error('zoom held past the next action: ' + shots[0].until);
+});
 const {narrationLag} = await import('./lib/produce.mjs');
 check('qa: narration that would fall behind the picture is reported', () => {
   const step = (at) => ({at, label: 'x', voice: {text: 'This line takes a good while to read through.'}});
@@ -532,6 +544,27 @@ check('hooks: a waiting turn may not end without a question; other projects are 
   if (hook('guard', {tool_name: 'Bash', cwd: tmp, tool_input: {command: 'ls'}})) throw new Error('acted outside a video project');
 });
 
+const {recommendedDuration} = await import('./lib/workflow.mjs');
+check('duration: the recommendation follows the cleaned demo (2:00 → 3:00) and is offered at stop 2', () => {
+  const got = [30, 92, 120, 240, 600].map(recommendedDuration);
+  if (got.join() !== '75,135,180,330,690') throw new Error(got.join());
+  const dir = join(tmp, 'recommend'), job = join(dir, 'ulit-job');
+  mkdirSync(job, {recursive: true});
+  writeFileSync(join(job, 'cleanup.json'), JSON.stringify({duration: 120, spans: []}));
+  writeFileSync(join(job, 'cleanup.md'), '');
+  writeFileSync(join(job, 'job.json'), JSON.stringify({stage: 'story-choice', stageAt: new Date(Date.now() - 60000).toISOString(), approvals: {}}));
+  const note = hook('prompt', {cwd: dir, prompt: 'hello'})?.hookSpecificOutput?.additionalContext ?? '';
+  if (!/I recommend 3:00 for a 2:00 cleaned demo/.test(note)) throw new Error(note.slice(0, 400));
+});
+check('narration: animated text always; voice optional on top; old "captions only" becomes animated text', () => {
+  const dir = reviewProject('narration-modes', 'plan-draft');
+  const run = (...a) => spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'ulit.mjs'), ...a], {cwd: dir, encoding: 'utf8'});
+  if (run('narration', 'none').status !== 0 || readJob(dir).narration !== 'text') throw new Error('none not mapped to text');
+  if (run('narration', 'captions').status === 0) throw new Error('unknown mode accepted');
+  if (run('narration', 'elevenlabs').status !== 0 || readJob(dir).narration !== 'elevenlabs') throw new Error('voice not set');
+  const src = readFileSync(join(pluginRoot, 'scripts', 'lib', 'produce.mjs'), 'utf8');
+  if (!/plan\.captionStyle = 'kinetic';/.test(src)) throw new Error('captions are not kinetic with a voice');
+});
 rmSync(tmp, {recursive: true, force: true});
 console.log(failed ? `\n${failed} check(s) failed.` : '\nAll checks passed.');
 process.exitCode = failed ? 1 : 0;

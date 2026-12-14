@@ -61,20 +61,20 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
 ## 2. Storytelling → stop 2 → production plan → stop 3
 
 5. **Stop 2:** ask three things: **"Do you want to write the storytelling and narration yourself, or should I create it
-   from the video?"**, **"How should the narration come across: a voice (ElevenLabs), animated text (no voice: the
-   words move and carry the emotion), or plain captions?"** and **"How long should the final video
-   be?"** (say how long the cleaned demo is; "natural" keeps its length). Then
-   `story-mode claude|user --narration elevenlabs|text|none --duration 2:30` (or `--duration natural`; later: `narration …`,
-   `duration 3:00`).
-   - Animated text (`text`): no voice service. Every narration line becomes a kinetic caption (word-by-word rise on a
-     light card); give each line `voice.emphasis` (1–2 key words) and `voice.mood` (tension / relief / neutral), and make
-     the opening's key words kinetic typography (ulit-story-concept, "Kinetic typography"). Lines are read, not heard:
-     keep them short (reading time is the pacing).
-   - Captions only: narration lines appear as on-screen captions; no voice service is involved.
-   - Voice: only now check ElevenLabs with `voice-status`. If not connected, give the user the numbered steps it prints,
+   from the video?"**, **"The video always uses animated text (the words move and carry the emotion). Do you also want a
+   spoken voice (ElevenLabs)?"** and the duration as a recommendation: **"For a 2:00 cleaned demo I recommend a 3:00
+   film (room for the opening, the explanations and the ending). Is that right, or do you want another length?"**
+   (`status` and the hook give the recommended length). Then
+   `story-mode claude|user --narration text|elevenlabs --duration recommended` (or `--duration 2:30` / `natural` if they
+   choose another; later: `narration …`, `duration 3:00`).
+   - **Animated text is always there**, voice or not. Every narration line becomes a kinetic caption (word-by-word rise on
+     a light card); give each line `voice.emphasis` (1–2 key words) and `voice.mood` (tension / relief / neutral), and
+     make the opening's key words kinetic typography (ulit-story-concept, "Kinetic typography"). Without a voice the lines
+     are read: keep them short (reading time is the pacing).
+   - Voice (optional, `elevenlabs`): only now check ElevenLabs with `voice-status`. If not connected, give the user the numbered steps it prints,
      in plain words (connector added in claude.ai, then a one-time sign-in with `/mcp` in a Claude Code terminal; the
      HyperFrames Desktop chat cannot do the sign-in). Never block: continue with the plan meanwhile; `narration text`
-     (animated text) or `narration none` (captions) need no account. Never ask for an API key in the chat. No audio is
+     (animated text alone) needs no account. Never ask for an API key in the chat. No audio is
      generated before the plan is approved.
    Phase 2 fits the demo to the duration in the plan: waiting faster first, then long waits shortened, then clicks and
    typing slightly faster. It never removes a step or speeds one past its narration. If the target is too short, the

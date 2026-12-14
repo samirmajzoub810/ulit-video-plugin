@@ -92,6 +92,23 @@ export function segmentKeys(keys, segment) {
   return [{at: segment.in, ...r(poseAt(keys, segment.in))}, ...inner.map((k) => ({at: k.at, ...r(k)})), {at: segment.out, ...r(poseAt(keys, segment.out))}];
 }
 
+// When the viewer's attention leaves a step's element: the first later action somewhere else (a click or typing in
+// another place, a change elsewhere on the page) or a change of the whole screen (page, scroll, dialog). Typing, clicks and
+// updates inside the element keep it; pointer moves never count. Returns a cleaned-demo time, or null.
+const MARGIN = .03;
+const inside = (a, box) => {
+  const cx = (a.box.x0 + a.box.x1) / 2, cy = (a.box.y0 + a.box.y1) / 2;
+  return cx >= box.x0 - MARGIN && cx <= box.x1 + MARGIN && cy >= box.y0 - MARGIN && cy <= box.y1 + MARGIN;
+};
+export function attentionLeaves(step, actions, {after = .25} = {}) {
+  for (const a of [...actions].sort((x, y) => x.at - y.at)) {
+    if (a.at <= step.at + after || a.kind === 'pointer') continue;
+    if (['navigation', 'scroll', 'dialog'].includes(a.kind)) return a.at;
+    if (!step.box || !a.box || !inside(a, step.box)) return a.at;
+  }
+  return null;
+}
+
 // v3: the camera follows the explained steps only. A step with emphasis "zoom" gets one push-in on its verified element;
 // "ring" and "none" keep the camera wide and still. Typing holds until the typing in that field ends.
 export function directSteps(focusSteps, actions, {duration, maxScale = 2.2, minHold = 1.6, insets = {top: 0, bottom: 1}} = {}) {
@@ -105,7 +122,10 @@ export function directSteps(focusSteps, actions, {duration, maxScale = 2.2, minH
     const cy = (b.y0 + b.y1) / 2, {top, bottom} = insets, inPage = cy >= top && cy <= bottom && bottom - top >= 2 * half;
     const pose = {x: +clamp((b.x0 + b.x1) / 2, half, 1 - half).toFixed(4), y: +clamp(cy, inPage ? top + half : half, inPage ? bottom - half : 1 - half).toFixed(4), scale: +scale.toFixed(3)};
     const typing = actions.filter((a) => a.kind === 'typing' && a.at >= f.at - 1 && a.at <= f.at + 10 && overlap(a.box, b));
-    const end = typing.length ? Math.max(...typing.map((a) => a.end)) + 1.2 : f.at + 2.4;
+    // Held through the typing in that field, but not past the moment the recording moves on to something else.
+    const typed = typing.length ? Math.max(...typing.map((a) => a.end)) : f.at;
+    const leaves = attentionLeaves({...f, at: typed}, actions);
+    const end = Math.min(typing.length ? typed + 1.2 : f.at + 2.4, leaves ?? Infinity);
     const shot = {pose, start: Math.max(0, f.at - .75), arrive: Math.max(.3, f.at - .1), until: Math.min(duration - .2, Math.max(end, f.at + minHold)), kind: f.kind, at: f.at, n: f.n};
     const last = shots.at(-1);
     if (last && shot.start < last.until + 1.2) {

@@ -121,7 +121,7 @@ steps.forEach((st, i) => {
     (st.why ? '<small>' + esc(st.why) + '</small>' : '') + '</div></div>');
   // The ring disappears when the screen changes (it would outline the wrong thing); the callout may stay.
   const ringEnd = Number.isFinite(st.ringUntil) ? toOutput(st.ringUntil)?.t ?? start + dur : start + dur;
-  const ringDur = Math.max(.6, Math.min(dur, ringEnd - start));
+  const ringDur = Math.max(.6, Math.min(dur, ringEnd - start + .1));
   stepData.at(-1).ringEnd = start + ringDur;
   if (box) overlays.push('<div class="clip focus-ring" id="' + id + '-ring" data-start="' + start.toFixed(6) + '" data-duration="' + ringDur.toFixed(6) + '" data-track-index="9"></div>');
   if (st.voice) {

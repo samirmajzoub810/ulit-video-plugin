@@ -1,6 +1,7 @@
 // SessionStart: tell Claude where each video job of this project stands, so it continues at the right step.
 import { input, out, safe, jobsIn } from './common.mjs';
 import { STAGES } from '../lib/workflow.mjs';
+// (stage texts with <recommended>/<length> are filled in by the prompt hook and by "status")
 safe(async () => {
   const {cwd} = await input();
   const jobs = jobsIn(cwd);

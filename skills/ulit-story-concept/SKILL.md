@@ -48,7 +48,7 @@ Facts live on cards, chips, icons and counters; **emphasis** lives in one or two
   reveal → draw or rise. One expressive behaviour per beat; everything else `rise`s calmly.
 - **Transitions:** `clear` at a beat change (words leave letter by letter), `exit … to: "letters"` when a hero word
   is replaced inside a beat.
-- **Narration "text" (no voice):** the narration is read. Every line gets `voice.emphasis` (the 1–2 words that carry it)
+- **Every narration line** (animated text is always used; a voice is optional on top) gets `voice.emphasis` (the 1–2 words that carry it)
   and `voice.mood` (`tension` for problem/stakes, `relief` for the solution and results, `neutral` otherwise); lines
   of 6–12 words; the opening's hero words repeat the line's key word so eye and caption agree.
 - **Narrate only what has time to be read or said:** when several actions follow each other within a few seconds, give one

@@ -7,7 +7,7 @@ import { probe, tools, pluginRoot, ffmpeg } from './tools.mjs';
 import { clock } from './vision.mjs';
 import { compileScene } from '../story.mjs';
 import { contactSheet, evenly } from './sheet.mjs';
-import { direct, directSteps, maxScaleFor, segmentKeys } from './director.mjs';
+import { attentionLeaves, direct, directSteps, maxScaleFor, segmentKeys } from './director.mjs';
 import { loadFocus } from './focus.mjs';
 import { speechAround } from './actions.mjs';
 import { loadWords } from './analyze.mjs';
@@ -16,6 +16,7 @@ import { renderTimeline } from './clean.mjs';
 import { videoInsets } from './insets.mjs';
 
 const WORDS_PER_SECOND = 2.6;
+const RING_MIN = .8;
 const estimate = (text) => text.trim().split(/\s+/).length / WORDS_PER_SECOND + .3;
 const ROLES = ['context', 'problem', 'stakes', 'solution', 'bridge'];
 
@@ -111,8 +112,8 @@ export function overview(job, draftIn, cleanup) {
     return `**${i + 1}. ${c.title}** (${clock(c.at)})\n` + steps.filter((s) => s.at >= c.at && s.at < next)
       .map((s) => `- ${s.label}${s.why ? ' — ' + s.why : ''}${s.voice ? `\n  > ${s.voice.text}` : ''}`).join('\n');
   }).join('\n\n');
-  const narration = job.narration !== 'elevenlabs' ? (job.narration === 'text' ? 'Animated text (no voice): the narration below appears as kinetic captions.' : 'Captions only (no voice): the narration below appears as on-screen text.')
-    : `Voice: ElevenLabs "${draft.voice ?? 'Daniel'}" (about ${narrationTakes(buildPlan(job, draftIn, cleanup).plan).reduce((n, t) => n + t.text.length, 0)} characters).`;
+  const narration = job.narration !== 'elevenlabs' ? 'Animated text (no voice): the narration below appears as kinetic captions.'
+    : `Animated text and a voice: ElevenLabs "${draft.voice ?? 'Daniel'}" (about ${narrationTakes(buildPlan(job, draftIn, cleanup).plan).reduce((n, t) => n + t.text.length, 0)} characters).`;
   const md = `# ${draft.title}\n\n**Scenario:** ${draft.scenario ?? '(missing)'}\n\n**Narration:** ${narration}\n\n` +
     `| | Duration |\n|---|---|\n| Story opening | ${clock(story.length / 30)} |\n| Product demo | ${clock(demo)} |\n| Ending | ${clock(outro.length / 30)} |\n| **Final video** | **${clock(total)}** |\n\n` +
     `## Opening (narration)\n\n${lines(draft.story)}\n\n## Demo: chapters and on-screen explanations\n\n${demoPart}\n\n## Ending\n\n${lines(draft.outro)}\n\n` +
@@ -123,7 +124,7 @@ export function overview(job, draftIn, cleanup) {
 }
 
 // ---- Narration (optional) ------------------------------------------------------------------------------------------
-// Mode "none": captions only; every narration line stays on screen as a caption, timed for comfortable reading.
+// Every line is shown as a kinetic caption. Mode "text": no voice, each line timed for comfortable reading.
 // Mode "elevenlabs": one audio file per line in ulit-job/voice/, listed in voice/lines.json. Claude creates them with the
 // ElevenLabs connection of Claude Code (hosted MCP) or, with an API key, the plugin fills missing ones via the API.
 export const readingTime = (text) => Math.max(1.8, text.trim().split(/\s+/).length / 2.3 + .6);
@@ -153,10 +154,9 @@ export function voiceLines(job, draft, cleanup) {
 
 async function recordNarration(job, draft, plan, log) {
   const takes = narrationTakes(plan);
-  if (['none', 'text'].includes(job.narration ?? 'none')) {
+  if (job.narration !== 'elevenlabs') {
     for (const t of takes) { t.duration = +readingTime(t.text).toFixed(2); delete t.file; }
-    log(job.narration === 'text' ? `Animated text: ${takes.length} narration lines shown as kinetic captions (no voice).`
-      : `Captions only: ${takes.length} narration lines shown as on-screen captions (no voice).`);
+    log(`Animated text: ${takes.length} narration lines shown as kinetic captions (no voice).`);
     return;
   }
   const voice = draft.voice ?? 'Daniel';
@@ -164,7 +164,7 @@ async function recordNarration(job, draft, plan, log) {
   if (missing.length) {
     const {apiKey, resolveVoice, synthesize} = await import('./voice.mjs');
     if (!apiKey()) throw new Error(`${missing.length} narration lines have no audio yet. Generate them with the ElevenLabs connection ` +
-      '(see voice/lines.json: one file per line), or switch to captions only with: ulit.mjs narration none');
+      '(see voice/lines.json: one file per line), or continue with animated text alone: ulit.mjs narration text');
     const voiceId = await resolveVoice(voice);
     log(`Generating ${missing.length} narration lines with the ElevenLabs API...`);
     for (const t of missing) {
@@ -190,7 +190,7 @@ export function buildPlan(job, draftIn, cleanup, {video} = {}) {
   plan.sourceDuration = info.duration;
   plan.sourceAspect = info.width / info.height;
   plan.replace = true;
-  plan.captionStyle = job.narration === 'text' ? 'kinetic' : 'pill';
+  plan.captionStyle = 'kinetic'; // kinetic typography always; with a voice, the captions follow the spoken lines
   plan.segments = segmentsFor(draft, cleanup).map((s) => ({...s}));
   const last = plan.segments.at(-1);
   last.out = Math.min(last.out, +info.duration.toFixed(3));
@@ -208,12 +208,14 @@ export function buildPlan(job, draftIn, cleanup, {video} = {}) {
     if (!f) continue;
     st.at = f.at;
     if (f.box && f.emphasis !== 'none') st.box = f.box; else delete st.box;
-    // The ring belongs to one screen: it ends when the screen changes after the action (page, scroll, dialog).
-    const change = cleanup.actions.find((a) => ['navigation', 'scroll', 'dialog', 'update'].includes(a.kind) && a.at > f.at + .6);
-    if (change) st.ringUntil = change.at;
-    // The label leaves with the page it describes (a page change, not every small update).
-    const left = cleanup.actions.find((a) => ['navigation', 'scroll'].includes(a.kind) && a.at > f.at + .6);
-    if (left) st.labelUntil = left.at;
+    // The ring follows the recording: it ends the moment the action moves somewhere else (another field or button, a
+    // scroll, a new page or dialog), after typing in its own field ends, and is seen for at least RING_MIN seconds.
+    const own = cleanup.actions.filter((a) => a.kind === 'typing' && a.at >= f.at - 1 && a.at <= f.at + 10 && f.box && a.box &&
+      !(a.box.x1 < f.box.x0 || f.box.x1 < a.box.x0 || a.box.y1 < f.box.y0 || f.box.y1 < a.box.y0));
+    const leaves = attentionLeaves({...f, at: own.length ? Math.max(f.at, ...own.map((a) => a.at)) : f.at}, cleanup.actions);
+    if (leaves !== null) st.ringUntil = Math.max(leaves, f.at + RING_MIN);
+    // The label explains the same moment: it leaves with it, once it has been readable (the builder keeps a minimum).
+    if (leaves !== null) st.labelUntil = leaves;
     focusSteps.push({...f, at: f.at});
   }
   const insets = videoInsets(join(job.dir, 'cleaned.mp4'), media.duration);
@@ -275,7 +277,7 @@ export function fitFor(job, draftIn, cleanup) {
   if (!job.targetDuration) return {timeline: cleanup, fit: null};
   const est = (scene) => scene ? compileScene(withEstimates(scene), {id: 'x', start: 0, assetName: (x) => x}).length / 30 : 0;
   const opening = est(draftIn.story), ending = est(draftIn.outro);
-  const captions = ['none', 'text'].includes(job.narration ?? 'none');
+  const captions = job.narration !== 'elevenlabs';
   // The same anchor as the builder: a step snaps to its nearest important action within 2.5 s (see normalize).
   const anchor = (src) => cleanup.actions.filter((a) => a.importance >= 2 && Math.abs(a.source - src) <= 2.5)
     .sort((a, b) => Math.abs(a.source - src) - Math.abs(b.source - src))[0]?.source ?? src;

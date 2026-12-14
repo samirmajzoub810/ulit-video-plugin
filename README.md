@@ -21,7 +21,7 @@ guides you through three stops where you decide:
    *Stop 3: you discuss it* ("change the intro", "add a scenario", "remove that part") until you approve. Every version is kept.
    You can also edit `production-plan.md` yourself: Claude picks up your changes and puts them into the plan before
    anything else, so they are never lost.
-3. **Video.** Claude produces the MP4, with a voice (ElevenLabs, optional) or with captions only. The result has an
+3. **Video.** Claude produces the MP4 with animated text (kinetic typography), and a spoken voice if you want one (ElevenLabs, optional). The result has an
    animated opening in the ULiT / négoptim style, zooms only on typing, rings on the exact buttons and fields, chapter
    cards and an end card. The video stays editable in HyperFrames.
 
@@ -175,7 +175,7 @@ of audio). Rendering takes about 2–3 minutes per minute of final video.
 | `claude plugin marketplace add` fails | Check the internet connection and that Git for Windows is installed, then try again. |
 | HyperFrames Desktop doesn't use the plugin | Agent must be **Claude Code**; tick **ulit-tutorial** under **Skills → Your skills** (once per project). Not listed? Install it with `--scope user` (see step 3) and restart Desktop. |
 | Approval is not taken into account | Reply after Claude shows the result, in your own words ("yes", "looks good", "ça me va"). Claude judges what you mean; if it is unsure it asks. Update the plugin if it asks you for an exact word: that was an older version. |
-| The voice isn't used | Run `/mcp` and check that **elevenlabs** is connected, or continue with captions only. |
+| The voice isn't used | Run `/mcp` and check that **elevenlabs** is connected, or continue with animated text alone. |
 | A HyperFrames workflow (storyboard, moment-film…) is refused | Expected while a ULiT tutorial is requested or in progress. For another kind of video, tell Claude; it asks you to confirm and releases the project, or use another project folder. |
 | Something else | Ask Claude: "show me the ULiT video status". Send the owner the `ulit-job/*.md` files and a screenshot. |
 

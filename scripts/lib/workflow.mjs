@@ -10,12 +10,12 @@ export const STAGES = {
   analyzed: {next: 'Choose what the video should show (topics.md, one contact sheet), then run: clean --focus start-end ...'},
   'cleanup-review': {review: 'cleanup', waiting: 'the user\'s review of the cleaned demo (cleaned.mp4, cleanup.md)',
     next: 'Present cleaned.mp4 (length, what it shows, what was left out) and ask for changes or approval. Feedback: adjust --restore/--remove. Approval: judge what their reply means, in any wording or language; a yes → run "approve cleanup". Never ask them to type a particular word or command.'},
-  'story-choice': {ask: true, waiting: 'the user\'s choices: who writes the storytelling, voice or captions, and how long the final film should be',
-    next: 'Ask the user three things: "Do you want to write the storytelling and narration yourself, or should I create it from the video?", "How should the narration come across: a voice (ElevenLabs), animated text (no voice), or plain captions?" and "How long should the final video be? (the cleaned demo is <length>; or keep its natural length)". Then: story-mode claude|user --narration elevenlabs|text|none --duration <m:ss|natural>. If voice: voice-status (only then is ElevenLabs checked).'},
+  'story-choice': {ask: true, waiting: 'the user\'s choices: who writes the storytelling, whether to add a voice, and how long the final film should be',
+    next: 'Ask the user three things: "Do you want to write the storytelling and narration yourself, or should I create it from the video?", "The video always uses animated text (kinetic typography). Do you also want a spoken voice (ElevenLabs)?" and "How long should the final video be? I recommend <recommended> for a <length> cleaned demo (room for the opening, the explanations and the ending); is that right, or do you want another length?". Then: story-mode claude|user --narration text|elevenlabs --duration <m:ss|recommended|natural>. If voice: voice-status (only then is ElevenLabs checked; not connected → continue with animated text alone).'},
   'plan-draft': {next: 'Write the plan (product-context.md, story.json with concept/chapters/steps; ulit-story-concept skill), verify elements with focus, then: plan. If the user writes it: wait for storytelling/my-story.md, then convert it.'},
   'plan-review': {review: 'story', waiting: 'the user\'s review of the production plan (storytelling/production-plan.md)',
-    next: 'Present the production plan (scenario, the duration budget and what is sped up or shortened to fit, opening, chapters, narration) and ask for changes or approval. If the target cannot be reached without losing steps, present the options from the plan and let the user choose (duration <m:ss>, shorter opening, or leaving a chapter out). Feedback: edit story.json, run plan again (a new version is kept). Approval: when the user approves the current version in their own words, the plugin records it automatically — no command (approve story is only a fallback without hooks).'},
-  'plan-approved': {next: 'Narration (if voice): voice-lines, then produce. Captions only: produce.'},
+    next: 'Present the production plan (scenario, the duration budget and what is sped up or shortened to fit, opening, chapters, narration) and ask for changes or approval. If the target cannot be reached without losing steps, present the options from the plan and let the user choose (duration <m:ss>, shorter opening, or leaving a chapter out). Feedback: edit story.json, run plan again (a new version is kept). Approval: judge what their reply means, in any wording or language; a yes to the current version → run "approve story". Never ask them to type a particular word or command.'},
+  'plan-approved': {next: 'If voice: voice-lines, then produce. Animated text alone: produce.'},
   done: {next: 'Show the user final.mp4. Changes: edit story.json → plan → approval → produce.'},
 };
 
@@ -154,6 +154,18 @@ export function looksLikeTutorialRequest(text, project) {
   const asks = (SUBJECT.test(t) && (ACTION.test(t) || VIDEO.test(t))) || (VIDEO.test(t) && ACTION.test(t)) ||
     words('(clean|prepare) (it|this|that)|nettoie[- ](ça|le|la)|prépare[- ](ça|le|la)').test(t);
   return asks && (names || projectVideos(project).length > 0);
+}
+
+// --- The film duration to recommend -----------------------------------------------------------------------------------
+// The cleaned demo plus room for the opening, the explanations and the ending: half its length again (2:00 → 3:00), at
+// least 45 s and at most 90 s more, rounded to 15 s. A recommendation: the user may choose any length.
+export function recommendedDuration(demoSeconds) {
+  if (!(demoSeconds > 0)) return null;
+  const extra = Math.min(90, Math.max(45, demoSeconds * .5));
+  return Math.round((demoSeconds + extra) / 15) * 15;
+}
+export function demoLength(jobDir) {
+  try { return JSON.parse(readFileSync(join(jobDir, 'cleanup.json'), 'utf8')).duration ?? null; } catch { return null; }
 }
 
 // --- Evidence of the user's own words ------------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 // for a tutorial to the ULiT workflow instead of HyperFrames' own video skills.
 import { input, out, safe, jobsIn } from './common.mjs';
 import { STAGES, isRealUserText, recordTurn, activeJobs, looksLikeTutorialRequest, reviewOf, planEdits, writePlanEdits,
-  markIntent, ulitIntent, abilitiesIn, CONFLICTING_ABILITIES, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER,
+  markIntent, ulitIntent, abilitiesIn, recommendedDuration, demoLength, CONFLICTING_ABILITIES, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER,
   userWords, withoutDesktopContext } from '../lib/workflow.mjs';
 
 const STEER = 'Use the skill ulit-tutorial:ulit-demo-to-video (plugin ulit-tutorial) for this recording. Do not plan, cut or ' +
@@ -59,7 +59,9 @@ safe(async () => {
   const approval = approvalNote(jobs);
   const notes = jobs.map((j) => {
     const st = STAGES[j.stage] ?? {};
-    let line = `- ${j.dir}: stage "${j.stage}". Next: ${st.next ?? 'run status'}`;
+    const demo = demoLength(j.dir), rec = recommendedDuration(demo);
+    const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+    let line = `- ${j.dir}: stage "${j.stage}". Next: ${(st.next ?? 'run status').replace('<recommended>', rec ? fmt(rec) : 'a length').replace('<length>', demo ? fmt(demo) : '')}`;
     if (st.review) line += `\n  If the message asks for changes, apply them and present the new version; do not approve.`;
     if (st.ask) line += `\n  Their message may answer the pending question (${st.waiting}).`;
     const edits = planEdits(j.dir);

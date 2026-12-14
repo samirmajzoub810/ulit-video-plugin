@@ -16,7 +16,16 @@
   cleaned demo or plan was shown, and the current version. The user's exact words are saved with the approval. Inside
   Desktop only an `approve` command that does nothing else is allowed without a prompt.
 - **Uploaded recordings:** "clean this video" now starts the ULiT workflow when the project holds a recording.
-- Self-test: 10 checks added.
+- **Animated text always; voice optional on top.** Kinetic typography and kinetic captions are used in every film; an
+  ElevenLabs voice can be added and is the only optional part. Plain captions are gone (`narration none` now means
+  animated text). A missing ElevenLabs connection never removes the animated text.
+- **Recommended duration:** at stop 2 Claude recommends the film length from the cleaned demo (half again, 45–90 s more,
+  rounded to 15 s: 2:00 → 3:00) and the user accepts or chooses another (`--duration recommended`).
+- **Highlights follow the recording:** a ring (and its label) ends the moment the action moves to another field or button,
+  a scroll, a page or a dialog, after at least 0.8 s; typing in its own field keeps it. Zooms are no longer held past the
+  next action elsewhere. Measured on the test film: a ring that stayed 4.4 s through clicks and typing elsewhere now ends
+  after 0.9 s, at the next click.
+- Self-test: 14 checks added.
 
 ## 0.14.1 — zooms keep the taskbar out; clearer voice setup
 - **Camera:** fixed bands of the recording (browser tabs and address bar, operating-system taskbar) are detected as

@@ -31,7 +31,7 @@ const {apiKey, saveKey, subscription, connectorState, CONNECT_STEPS} = await imp
 const keyArg = process.argv.indexOf('--elevenlabs-key');
 if (keyArg >= 0 && process.argv[keyArg + 1]) { saveKey(process.argv[keyArg + 1]); ok('ElevenLabs API key saved in ' + join(dataDir, 'config.json')); }
 const checkVoice = process.argv.includes('--voice') || keyArg >= 0;
-if (!checkVoice) info('Voice (optional): not checked. Videos can use captions only; a voice is chosen later, at the storytelling step.');
+if (!checkVoice) info('Voice (optional): not checked. Videos always use animated text; a voice can be added later, at the storytelling step.');
 const mcp = checkVoice ? spawnSync('claude mcp list', {encoding: 'utf8', timeout: 60000, shell: true}) : {stdout: ''};
 if (checkVoice) {
   if (connectorState(mcp.stdout) === 'connected') ok('Voice (optional): Claude Code is connected to ElevenLabs');
