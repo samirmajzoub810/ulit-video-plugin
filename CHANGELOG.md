@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.15.0 — approvals in HyperFrames Desktop; film quality rules
+- **Desktop approvals work.** Desktop adds text to every message (an app context block, notes, attachment lines); it is
+  removed before the user's words are recorded or read. Before, a plain "approved" was never recorded there.
+- **Animated text:** every word behaviour shows its word; a scene with an element that never appears is refused;
+  multiplied words are few, never pile up and leave with the next beat.
+- **QA:** narration or captions that would fall behind the picture are refused; sensitive content visible in the
+  recording must be listed and is shown in the plan for approval. Step labels leave with their page.
+- **Enforcement:** ElevenLabs generation and `hyperframes render` on a job wait for the approvals; the stage 2 choices
+  need the user's answer; a changed recording or a new analysis cancels approvals.
+- **Bars:** browser tabs, address bar and taskbar can be hidden on request (`adjust --hide-bars`).
+- The Stop hook accepts a request for a reply without a question mark (no more repeated reminders).
+- **Less strict approvals:** natural replies ("sounds good", "I like it", "approved, no changes needed") are recorded;
+  for a bare "ok"/"yes" Claude judges from what it asked and may run `approve`. No particular wording is ever asked for.
+  Refusals, change requests and questions still never count.
+- **Uploaded recordings:** "clean this video" now starts the ULiT workflow when the project holds a recording.
+- Self-test: 10 checks added.
+
 ## 0.14.1 — zooms keep the taskbar out; clearer voice setup
 - **Camera:** fixed bands of the recording (browser tabs and address bar, operating-system taskbar) are detected as
   persistent edges, and zooms stay between them unless the target is inside a band. Before, a zoom on anything low on the

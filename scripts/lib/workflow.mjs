@@ -9,7 +9,7 @@ export const STAGES = {
   started: {next: 'Run: analyze'},
   analyzed: {next: 'Choose what the video should show (topics.md, one contact sheet), then run: clean --focus start-end ...'},
   'cleanup-review': {review: 'cleanup', waiting: 'the user\'s review of the cleaned demo (cleaned.mp4, cleanup.md)',
-    next: 'Present cleaned.mp4 (length, what it shows, what was left out) and ask for changes or approval. Feedback: adjust --restore/--remove. Approval: when the user approves in their own words ("approved"), the plugin records it automatically — no command (approve cleanup is only a fallback without hooks).'},
+    next: 'Present cleaned.mp4 (length, what it shows, what was left out) and ask for changes or approval. Feedback: adjust --restore/--remove. Approval: a clear yes is recorded by the plugin on its own. If their reply means yes but was not recorded, run "approve cleanup". Never ask them to type a particular word or command.'},
   'story-choice': {ask: true, waiting: 'the user\'s choices: who writes the storytelling, voice or captions, and how long the final film should be',
     next: 'Ask the user three things: "Do you want to write the storytelling and narration yourself, or should I create it from the video?", "How should the narration come across: a voice (ElevenLabs), animated text (no voice), or plain captions?" and "How long should the final video be? (the cleaned demo is <length>; or keep its natural length)". Then: story-mode claude|user --narration elevenlabs|text|none --duration <m:ss|natural>. If voice: voice-status (only then is ElevenLabs checked).'},
   'plan-draft': {next: 'Write the plan (product-context.md, story.json with concept/chapters/steps; ulit-story-concept skill), verify elements with focus, then: plan. If the user writes it: wait for storytelling/my-story.md, then convert it.'},
@@ -150,7 +150,9 @@ const ACTION = words('prepare|clean|edit|fix|turn|make|produce|create|cut|trim|p
 export function looksLikeTutorialRequest(text, project) {
   const t = String(text ?? '');
   const names = t.split(/[\s"'`]+/).some((w) => VIDEO_FILE.test(w.replace(/[.,;:!?)]+$/, '')));
-  const asks = (SUBJECT.test(t) && (ACTION.test(t) || VIDEO.test(t))) || (VIDEO.test(t) && ACTION.test(t) && names);
+  // "clean this video", "prépare ça": after an upload into HyperFrames the message names no file.
+  const asks = (SUBJECT.test(t) && (ACTION.test(t) || VIDEO.test(t))) || (VIDEO.test(t) && ACTION.test(t)) ||
+    words('(clean|prepare) (it|this|that)|nettoie[- ](ça|le|la)|prépare[- ](ça|le|la)').test(t);
   return asks && (names || projectVideos(project).length > 0);
 }
 
@@ -183,13 +185,26 @@ export function turnsSince(project, iso) {
     .filter((t) => t && (!iso || t.at > iso));
 }
 
-const YES = /(^|\b)(approved?|approve it|i approve|yes|yep|ok(ay)?|looks? good|good to go|go ahead|perfect|great|validated?|confirm(ed)?|that's fine|fine by me|let'?s go|ship it|oui|d'accord|je valide|valid[ée]|parfait|c'est bon|ça me va|vas-y|go)\b/i;
+// Two levels. A clear approval is recorded by the message hook on its own. A reply that only reads as a yes ("ok",
+// "that works, thanks a lot, nice job") is Claude's to judge, knowing what it asked: it may then run "approve", which is
+// refused for refusals, change requests and questions. The user never has to type a particular word.
+const YES = /(^|\b)(approved?|approve it|i approve|agreed?|yes|yeah|yep|sure|ok(ay)?|fine|good|great|nice|perfect|excellent|awesome|love|like|happy|works|validated?|confirm(ed)?|continue|proceed|go|ship it|oui|d'accord|je valide|valid[ée]e?|parfait|c'est bon|ça me va|ça marche|nickel|génial|vas-y)\b/i;
+// "No changes needed" agrees: taken out before looking for change requests and negations.
+const AGREED = /(?<![\p{L}])(no (more )?(changes?|edits?|modifications?)( (are )?(needed|required))?|nothing (else )?to (change|add|fix)|nothing else|no problems?|no need to change (it|anything)|don['’]?t change (a thing|anything)|rien [àa] (changer|modifier|ajouter|redire)|pas de (changements?|problèmes?|soucis?))(?![\p{L}])/giu;
 // Change requests and any negation ("not approved", "I haven't", "never", "je ne valide pas") cancel an approval word.
-const NOT = /(?<![\p{L}\p{N}])(but|however|except|change|modify|remove|replace|instead|not|never|nope|wait|no\b|\w+n['’]t|shorter|longer|add|fix|redo|reject|refuse|disapprove|mais|sauf|change[rz]?|modifie[rz]?|retire[rz]?|ajoute[rz]?|pas|ne|n['’]\w+|jamais|non\b|refuse[rz]?)(?![\p{L}\p{N}])/iu; // whole words only ("ne" is not "next")
+const NOT = /(?<![\p{L}\p{N}])(but|however|except|change|modify|remove|replace|instead|not|never|nope|wait|no\b|\w+n['’]t|shorter|longer|add|fix|redo|reject|refuse|disapprove|trim|cut|shorten|delete|drop|speed|slow|move(?! on(?![\p{L}]))|put|restore|include|hide|zoom|rewrite|update|maybe|unsure|later|hmm+|mais|sauf|change[rz]?|modifie[rz]?|retire[rz]?|ajoute[rz]?|pas|ne|n['’]\w+|jamais|non\b|refuse[rz]?|coupe[rz]?|supprime[rz]?|enl[eè]ve[rz]?|raccourci[rstz]*|accélère[rz]?|déplace[rz]?|cache[rz]?|peut-être)(?![\p{L}\p{N}])/iu; // whole words only ("ne" is not "next")
 
 // For automatic recording, the words must name the approval explicitly: a bare "ok" or "yes" may answer something else.
-const EXPLICIT = /(^|\b)(approved?|i approve|approve it|go ahead|looks? good|good to go|ship it|validated?|je valide|valid[ée]e?|c'est bon|ça me va|parfait|perfect|let'?s go|on y va)\b/i;
+const EXPLICIT = /(^|\b)(approved?|i approve|approve it|agreed|go ahead|(looks?|sounds) (good|great|perfect|fine)|(it's |it is |all )good|good to go|works for me|that works|love it|i (like|love) it|ship it|validated?|je valide|valid[ée]e?|c'est bon|ça me va|ça marche|parfait|perfect|let'?s go|on y va)\b/i;
 export const isExplicitApproval = (text) => looksLikeApproval(text) && EXPLICIT.test(userWords(text));
+// The words to judge, or null when they cannot be a yes: nothing, too long, a question, a refusal or a change request.
+function yesWords(text) {
+  const plain = plainWords(text).replace(AGREED, ' ').replace(/\s+/g, ' ').trim();
+  if (!plain || plain.length > 300 || !YES.test(plain) || NOT.test(plain)) return null;
+  if (/\?/.test(plain) || /^(is|are|was|did|does|do|can|could|should|shall|will|would|have|has|what|why|how|where|when|which|est-ce|c'est-tu)\b/i.test(plain)) return null;
+  return plain;
+}
+export const mayBeApproval = (text) => /^\/ulit[-\w]*:approve\b/i.test(userWords(text)) || yesWords(text) !== null;
 
 // The words of a message without code, paths and commands (and without what Desktop added).
 function plainWords(text) {
@@ -202,6 +217,8 @@ function plainWords(text) {
 const APPROVAL_VOCAB = new Set((
   'yes yeah yep yup ok okay sure fine good great perfect nice cool super top excellent awesome brilliant ' +
   'thanks thank thx cheers please much a lot so very really now all set done ready and ' +
+  'sounds sound works work love like liked happy agreed amazing wonderful job well it as of in be am are was just ' +
+  'ça marche ' +
   'looks look approved approve approval confirm confirmed validate validated go ahead lets let\'s ship it to me for us i we ' +
   'this that the is it\'s everything version v ' +
   'cleaned demo cleanup clean video recording production plan story storytelling script ' +
@@ -213,9 +230,8 @@ const APPROVAL_VOCAB = new Set((
 export function looksLikeApproval(text) {
   const t = userWords(text);
   if (/^\/ulit[-\w]*:approve\b/i.test(t)) return true;
-  const plain = plainWords(t);
-  if (!plain || plain.length > 160 || !YES.test(plain) || NOT.test(plain)) return false;
-  if (/\?/.test(plain) || /^(is|are|was|did|does|do|can|could|should|shall|will|would|have|has|est-ce|c'est-tu)\b/i.test(plain)) return false; // a question
+  const plain = yesWords(t);
+  if (!plain) return false;
   const words = plain.toLowerCase().replace(/[’]/g, "'").split(/[^\p{L}\p{N}']+/u).map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean);
   return words.every((w) => APPROVAL_VOCAB.has(w) || /^v?\d+$/.test(w));
 }
@@ -343,5 +359,7 @@ export function approvalEvidence(job, {hooksActive = false} = {}) {
   // The approval must be for what is waiting: "I approve the production plan" does not approve the cleaned demo.
   const target = last ? approvalTarget(last.text) : null;
   const fits = !target || target === reviewOf(job.stage);
-  return {hooks: true, turn: last && looksLikeApproval(last.text) && fits ? last : null, latest: last ?? null};
+  const named = last ? versionMentioned(last.text) : null;
+  const current = named === null || reviewOf(job.stage) !== 'story' || named === job.planVersion;
+  return {hooks: true, turn: last && mayBeApproval(last.text) && fits && current ? last : null, latest: last ?? null};
 }

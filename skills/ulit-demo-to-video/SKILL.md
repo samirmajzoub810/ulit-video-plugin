@@ -12,8 +12,8 @@ the copy inside HyperFrames Desktop; job in `ulit-job/`; `--job <folder>` for a 
 **The workflow is a sequence with three stops where the user decides.** End your turn with a question at each stop:
 1. after presenting the cleaned demo, 2. when asking who writes the storytelling, 3. after presenting the production plan.
 Approvals are recorded by the plugin itself, in `job.json`, the moment the user explicitly approves the current version
-in their own words after you presented it (`approve` is only a fallback where hooks don't run, and is refused without
-the user's words). Never approve for the user, never edit the job files
+in their own words after you presented it (when the hook did not record a reply that means yes, run `approve`; it is
+refused without such a reply). Never approve without the user's yes, never edit the job files
 or the generated plan by hand, never run build/render directly; any later change cancels the approval it touches.
 The user can give feedback at any stop, as often as they want; nothing restarts.
 
@@ -52,10 +52,11 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
    already clean: nothing was cut", or "I removed 4 waits (38 s) and the contact page"): length (from → to), what it
    shows, what was removed and why. Ask them to watch it
    and say what to restore, remove or change. Feedback → `adjust --restore 31:40-32:10 --remove 35:00-35:45` (original
-   times, see `cleanup.md`) → present again. When they approve in their own words ("approved", "je valide"), the
-   plugin records the approval itself; you only confirm it and continue. Only a plain approval of what is waiting is
-   recorded: a bare "ok"/"yes", a question, an approval mixed with a request ("approved, please trim the intro" → do the
-   change and present again) or one naming the other deliverable is not; ask them to confirm explicitly.
+   times, see `cleanup.md`) → present again. **Never ask the user for a particular word, phrase or command.** A clear yes
+   ("approved", "looks good", "je valide") is recorded by the plugin itself; you confirm it and continue. When their reply
+   plainly means yes to what you asked ("ok", "yes", "nice, carry on") and nothing was recorded, run `approve cleanup`
+   (or `approve story`) yourself. A question, a change request ("approved, please trim the intro" → do the change and
+   present again) or an answer to something else is not a yes. Ask one thing at a time, so a "yes" has one meaning.
 
 ## 2. Storytelling → stop 2 → production plan → stop 3
 
@@ -104,8 +105,8 @@ captions yet: cleanup uses neither; it is a storytelling choice (stop 2).
    version, their words are logged) → present what changed. The user may also edit `production-plan.md` themselves:
    the plugin detects it (`ulit-job/plan-user-edits.md` lists their changed lines), `plan` stops until you have carried
    each change into `story.json`, then `plan --edits-applied` and present the result. Their edits are feedback: keep their
-   words; never drop an edit silently. When they approve the current version in their own words, the plugin records it
-   itself (an approval naming an older version, or a plan out of date with story.json or the voice/duration settings,
+   words; never drop an edit silently. When they approve the current version, it is recorded as at stop 1
+    (an approval naming an older version, or a plan out of date with story.json or the voice/duration settings,
    is not recorded: regenerate with `plan`, present, ask again).
 
 ## 3. Produce

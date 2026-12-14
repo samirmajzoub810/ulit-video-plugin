@@ -2,9 +2,9 @@
 // version directly in job.json (no command from Claude needed), remind Claude of the current stage, and steer a request
 // for a tutorial to the ULiT workflow instead of HyperFrames' own video skills.
 import { input, out, safe, jobsIn } from './common.mjs';
-import { STAGES, isRealUserText, recordTurn, looksLikeApproval, isExplicitApproval, activeJobs, looksLikeTutorialRequest,
+import { STAGES, isRealUserText, recordTurn, isExplicitApproval, activeJobs, looksLikeTutorialRequest,
   reviewOf, approvalEvidence, recordApproval, versionMentioned, planEdits, writePlanEdits, markIntent, ulitIntent, abilitiesIn,
-  CONFLICTING_ABILITIES, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER, approvalTarget, userWords, withoutDesktopContext } from '../lib/workflow.mjs';
+  CONFLICTING_ABILITIES, mayBeApproval, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER, approvalTarget, userWords, withoutDesktopContext } from '../lib/workflow.mjs';
 
 const STEER = 'Use the skill ulit-tutorial:ulit-demo-to-video (plugin ulit-tutorial) for this recording. Do not plan, cut or ' +
   'produce it with HyperFrames\' own video skills (moment-film, storyboard, reverse-any-video, viral-clone, style-sampling, ' +
@@ -14,9 +14,12 @@ const STEER = 'Use the skill ulit-tutorial:ulit-demo-to-video (plugin ulit-tutor
 // Returns a note for Claude, or null when the message is not an approval.
 function autoApprove(jobs, prompt) {
   const waiting = jobs.filter((j) => reviewOf(j.stage));
-  if (!waiting.length || !looksLikeApproval(prompt)) return null;
-  if (!isExplicitApproval(prompt))
-    return 'The user\'s reply may be an approval but is not explicit, so nothing was recorded. Ask them to confirm in their own words (for example "approved").';
+  if (!waiting.length || !mayBeApproval(prompt)) return null;
+  if (!isExplicitApproval(prompt)) {
+    const what = reviewOf(waiting[0].stage);
+    return `Nothing was recorded yet. If this reply is their yes to the ${what === 'cleanup' ? 'cleaned demo' : 'production plan'} you asked about, run ` +
+      `"approve ${what}" now and continue. If it answers something else, or they also ask for a change, do not; ask in plain words. Never require a particular word or command.`;
+  }
   if (waiting.length > 1) return 'Several videos are waiting for approval in this project, so nothing was recorded: ask the user which one they approve.';
   const job = waiting[0], what = reviewOf(job.stage);
   const label = what === 'cleanup' ? 'cleaned demo' : 'production plan';

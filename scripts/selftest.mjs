@@ -304,7 +304,8 @@ check('hooks: a tutorial request is steered to the ULiT workflow, other messages
   if (steer('Prepare this demo video for a tutorial')) throw new Error('steered without any video');
   if (!steer('Turn C:/videos/demo-recording.mp4 into a tutorial')) throw new Error('named video not steered');
   writeFileSync(join(fresh, 'assets', 'rec.mp4'), '');
-  const yes = ['Prepare this demo video for a tutorial', 'prépare mon enregistrement', 'clean up my recording please', 'fais un tuto avec la vidéo'];
+  const yes = ['Prepare this demo video for a tutorial', 'prépare mon enregistrement', 'clean up my recording please', 'fais un tuto avec la vidéo',
+    'clean this video', 'edit my video', 'can you clean it up'];
   const no = ['what time is it?', 'make the title bigger', 'add a logo to the slide'];
   const wrong = [...yes.filter((t) => !steer(t)), ...no.filter((t) => steer(t))];
   if (wrong.length) throw new Error(wrong.join(' | '));
@@ -404,6 +405,27 @@ check('Desktop: the appended context never turns another reply into an approval,
   writeFileSync(join(dir, '.ulit', 'turns.jsonl'), JSON.stringify({at: new Date().toISOString(), text: desktopMessage('approved')}) + '\n');
   if (hook('guard', {tool_name: 'Bash', cwd: dir, tool_input: {command: 'node ulit.mjs approve cleanup'}})?.hookSpecificOutput?.permissionDecision !== 'ask')
     throw new Error('old recorded turn not read');
+});
+
+// The coworker's replies (2026-12): the intent is clear, the wording is free; refusals and changes never count.
+check('approval: natural replies are recorded; a bare yes is left to Claude, whose approve command then works', () => {
+  for (const text of ['it is good to go', 'sounds good', 'I like it', 'that works for me, thanks', 'approved, no changes needed', 'looks great, love it', "c'est bon, rien à changer"]) {
+    const dir = reviewProject('natural-' + text.replace(/\W/g, ''), 'cleanup-review');
+    say(dir, desktopMessage(text));
+    if (readJob(dir).stage !== 'story-choice') throw new Error('not recorded: ' + text);
+  }
+  const approve = (dir) => spawnSync(process.execPath, [join(pluginRoot, 'scripts', 'ulit.mjs'), 'approve', 'cleanup'], {cwd: dir, encoding: 'utf8'});
+  for (const [i, text] of ['ok', 'yes', 'nice work, you can carry on'].entries()) {
+    const dir = reviewProject('judged-' + i, 'cleanup-review');
+    const note = say(dir, desktopMessage(text));
+    if (readJob(dir).stage !== 'cleanup-review' || !/run "approve cleanup"/.test(note)) throw new Error('note for ' + text + ': ' + note.slice(0, 150));
+    if (approve(dir).status !== 0 || readJob(dir).stage !== 'story-choice') throw new Error('approve refused after ' + text);
+  }
+  for (const [i, text] of ['where is the video', 'is it good?', 'ok but trim the start', 'good, now hide the taskbar', 'hmm, maybe later', 'I have not approved it yet'].entries()) {
+    const dir = reviewProject('refused-' + i, 'cleanup-review');
+    say(dir, desktopMessage(text));
+    if (approve(dir).status === 0 || readJob(dir).stage !== 'cleanup-review') throw new Error('approved on: ' + text);
+  }
 });
 
 // The user's own edits to the plan document are detected, reported to Claude and never approved or overwritten unseen.
