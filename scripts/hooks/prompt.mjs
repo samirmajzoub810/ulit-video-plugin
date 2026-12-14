@@ -4,7 +4,7 @@
 import { input, out, safe, jobsIn } from './common.mjs';
 import { STAGES, isRealUserText, recordTurn, looksLikeApproval, isExplicitApproval, activeJobs, looksLikeTutorialRequest,
   reviewOf, approvalEvidence, recordApproval, versionMentioned, planEdits, writePlanEdits, markIntent, ulitIntent, abilitiesIn,
-  CONFLICTING_ABILITIES, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER, approvalTarget } from '../lib/workflow.mjs';
+  CONFLICTING_ABILITIES, shouldOfferOverlap, saveOverlapDecision, OVERLAP_OFFER, approvalTarget, userWords, withoutDesktopContext } from '../lib/workflow.mjs';
 
 const STEER = 'Use the skill ulit-tutorial:ulit-demo-to-video (plugin ulit-tutorial) for this recording. Do not plan, cut or ' +
   'produce it with HyperFrames\' own video skills (moment-film, storyboard, reverse-any-video, viral-clone, style-sampling, ' +
@@ -46,7 +46,9 @@ function abilityNote(prompt) {
 
 safe(async () => {
   const {prompt, cwd} = await input();
-  if (!isRealUserText(prompt)) return;
+  // Everything below reads what the user typed; only the ability chips are looked up in the message as Desktop sent it.
+  const words = userWords(prompt);
+  if (!isRealUserText(words)) return;
   // Inside HyperFrames Desktop, once per user: offer to switch off the Desktop plugins that overlap with ULiT.
   let offer = '';
   if (shouldOfferOverlap()) { saveOverlapDecision('asked'); offer = 'ULiT video plugin (HyperFrames Desktop, once): ' + OVERLAP_OFFER; }
@@ -56,8 +58,8 @@ safe(async () => {
     // No job yet: a request to turn a recording of this project into a tutorial is remembered (competing skills are
     // refused from now on) and steered; an earlier such request keeps setting conflicting abilities aside.
     // Later messages stay quiet (the guard enforces it) unless Desktop added a conflicting ability.
-    const asks = looksLikeTutorialRequest(prompt, cwd);
-    if (asks) markIntent(cwd, prompt);
+    const asks = looksLikeTutorialRequest(withoutDesktopContext(prompt), cwd); // keeps attached file names
+    if (asks) markIntent(cwd, words);
     const ability = asks || ulitIntent(cwd) ? abilityNote(prompt) : '';
     if (!asks && !ability) return send('');
     return send([
@@ -65,8 +67,8 @@ safe(async () => {
         ' If the user clearly wants a different kind of video, ask them first.' : 'ULiT video plugin: the user asked for a ULiT tutorial in this project.',
       ability].filter(Boolean).join('\n'));
   }
-  recordTurn(cwd, prompt);
-  const approval = autoApprove(jobs, prompt);
+  recordTurn(cwd, words);
+  const approval = autoApprove(jobs, words);
   const notes = jobs.map((j) => {
     const st = STAGES[j.stage] ?? {};
     let line = `- ${j.dir}: stage "${j.stage}". Next: ${st.next ?? 'run status'}`;

@@ -155,6 +155,16 @@ export function looksLikeTutorialRequest(text, project) {
 }
 
 // --- Evidence of the user's own words ------------------------------------------------------------------------------
+// HyperFrames Desktop adds its own text to what the user sends: an <app_context> block after their words (playhead,
+// project; further notes may follow it), "Use these project files: …" for attachments, "[ability …]" chips and, for a
+// message typed during a reply, "The person corrected the request…". Only what the user typed counts as their words.
+// Desktop escapes these tags in typed text, so a block in this exact shape is Desktop's.
+export const withoutDesktopContext = (text) => String(text ?? '').replace(/\r\n/g, '\n').replace(/(^|\n)<app_context>\n[\s\S]*$/, '').trim();
+export const userWords = (text) => withoutDesktopContext(text)
+  .replace(/\[ability "[^"]*"(?::[^\]]*)?\]/g, ' ')
+  .replace(/(^|\n)Use these project files: [^\n]*$/, '')
+  .replace(/^The person corrected the request\. Apply this on top of what you already did: /, '').trim();
+
 // Turns Claude starts itself (task notifications, wake-ups, system reminders) are not user words.
 export function isRealUserText(text) {
   const t = String(text ?? '').trim();
@@ -179,12 +189,11 @@ const NOT = /(?<![\p{L}\p{N}])(but|however|except|change|modify|remove|replace|i
 
 // For automatic recording, the words must name the approval explicitly: a bare "ok" or "yes" may answer something else.
 const EXPLICIT = /(^|\b)(approved?|i approve|approve it|go ahead|looks? good|good to go|ship it|validated?|je valide|valid[ée]e?|c'est bon|ça me va|parfait|perfect|let'?s go|on y va)\b/i;
-export const isExplicitApproval = (text) => looksLikeApproval(text) && EXPLICIT.test(String(text));
+export const isExplicitApproval = (text) => looksLikeApproval(text) && EXPLICIT.test(userWords(text));
 
-// The words of a message as the user wrote them: without code, paths, commands, and the "[ability …]" text HyperFrames
-// Desktop may append.
+// The words of a message without code, paths and commands (and without what Desktop added).
 function plainWords(text) {
-  return String(text).replace(/\[ability "[^"]*"(?::[^\]]*)?\]/g, ' ').replace(/```[\s\S]*?```|`[^`]*`/g, ' ')
+  return userWords(text).replace(/```[\s\S]*?```|`[^`]*`/g, ' ')
     .replace(/\S*[\\/]\S*/g, ' ').replace(/\b\S+\.(mjs|js|json|md|mp4)\b/gi, ' ').replace(/\bapprove\s+(cleanup|story)\b/gi, ' ')
     .replace(/\s+/g, ' ').trim();
 }
@@ -202,7 +211,7 @@ const APPROVAL_VOCAB = new Set((
   'continue proceed move on next step start with you can onward forward ' +
   'continuer continue continuons suite étape suivante passer passe passons on peut tu vous allons-y allons allez y à au aux et').split(' '));
 export function looksLikeApproval(text) {
-  const t = String(text).trim();
+  const t = userWords(text);
   if (/^\/ulit[-\w]*:approve\b/i.test(t)) return true;
   const plain = plainWords(t);
   if (!plain || plain.length > 160 || !YES.test(plain) || NOT.test(plain)) return false;
@@ -299,7 +308,7 @@ export function approvalBlock(job, what) {
 
 // A message that names a version ("v2", "version 3") approves that version: only the current one can be recorded.
 export function versionMentioned(text) {
-  const m = /\b(?:v|version|versión)\s*(\d+)\b/i.exec(String(text));
+  const m = /\b(?:v|version|versión)\s*(\d+)\b/i.exec(userWords(text));
   return m ? Number(m[1]) : null;
 }
 

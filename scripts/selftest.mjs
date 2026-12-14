@@ -340,6 +340,36 @@ check('auto-approval: an older plan version, or a plan out of date with its data
   say(current, 'approved, version 3');
   if (readJob(current).stage !== 'plan-approved') throw new Error('current version named explicitly was not recorded');
 });
+// HyperFrames Desktop sends its own text with every message (copied from a real Desktop chat, 2026-12-14).
+const appContext = '<app_context>\nWhen the person sent this, the video\'s playhead was at 1.7s (00:01.7).\n\nProject: "Untitled 5", the folder "C:\\\\Users\\\\x\\\\.hyperframes-studio\\\\Untitled 5".\nEntry: index.html, 10s at 1920x1080.\nWork on this folder may also have happened outside this chat (a terminal agent, another session), so read the folder\'s current state, not only this conversation.\n</app_context>';
+const desktopMessage = (typed) => typed + '\n\n' + appContext;
+check('Desktop: an approval with the appended app context, attachments and notes is recorded as the user\'s words', () => {
+  const long = appContext.replace('</app_context>', 'transcript '.repeat(400) + '\n</app_context>');
+  const forms = {plain: desktopMessage('approved'),
+    note: desktopMessage('approved') + '\n\nThe render you started has finished.',
+    attached: desktopMessage('approved\n\nUse these project files: assets/2026-12-14 10-24-10.mp4'),
+    steer: desktopMessage('The person corrected the request. Apply this on top of what you already did: approved'),
+    long: 'approved\n\n' + long,
+    ability: desktopMessage('approved [ability "Storyboard": before you implement the video, load the storyboard skill ' + 'x '.repeat(1500) + ']')};
+  for (const [name, text] of Object.entries(forms)) {
+    const dir = reviewProject('desktop-' + name, 'cleanup-review');
+    say(dir, text);
+    const j = readJob(dir);
+    if (j.stage !== 'story-choice' || j.approvals.cleanup?.note !== 'approved') throw new Error(name + ': ' + JSON.stringify(j.approvals.cleanup ?? j.stage));
+  }
+});
+check('Desktop: the appended context never turns another reply into an approval, nor hides a change request', () => {
+  const dir = reviewProject('desktop-no', 'cleanup-review');
+  for (const typed of ['yes', 'where is the video', 'approved, but cut the start', '1']) {
+    say(dir, desktopMessage(typed));
+    if (readJob(dir).stage !== 'cleanup-review') throw new Error('advanced on: ' + typed);
+  }
+  // Turns recorded with the block by an earlier version are still read correctly by the approve command's check.
+  writeFileSync(join(dir, '.ulit', 'turns.jsonl'), JSON.stringify({at: new Date().toISOString(), text: desktopMessage('approved')}) + '\n');
+  if (hook('guard', {tool_name: 'Bash', cwd: dir, tool_input: {command: 'node ulit.mjs approve cleanup'}})?.hookSpecificOutput?.permissionDecision !== 'ask')
+    throw new Error('old recorded turn not read');
+});
+
 // The user's own edits to the plan document are detected, reported to Claude and never approved or overwritten unseen.
 const {planEdits} = await import('./lib/workflow.mjs');
 const PLAN = '# Production plan\n\n## 2. Opening\n\nNarration: "Every year, suppliers send their terms."\n\n## 3. Demo\n\nStep 1: send the request\n';
